@@ -5,7 +5,7 @@ import json
 import logging
 import sqlite3
 
-from .config import USD_TO_INR
+from .config import usd_to_inr
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS invoices (
@@ -139,7 +139,7 @@ def get_invoice(conn: sqlite3.Connection, invoice_id: int) -> dict | None:
         "llm_calls": usage["calls"],
         "input_tokens": usage["input_tokens"],
         "output_tokens": usage["output_tokens"],
-        "cost_inr": round(usage["cost_usd"] * USD_TO_INR, 4),
+        "cost_inr": round(usage["cost_usd"] * usd_to_inr(), 4),
         "latency_ms": usage["latency_ms"],
     }
     return inv

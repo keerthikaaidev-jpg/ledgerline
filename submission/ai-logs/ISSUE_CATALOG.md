@@ -10,8 +10,8 @@
 | B3 | Identity and duplicates | ✅ | [B3_REPORT](B3_REPORT.md) |
 | B4 | Remaining policy rules | ✅ | [B4_REPORT](B4_REPORT.md) |
 | B5 | Parsing and money | ✅ | [B5_REPORT](B5_REPORT.md) |
-| B6 | Data protection and cost | ⏳ next | |
-| B7 | Hardening and eval | ⏳ | |
+| B6 | Data protection and cost | ✅ | [B6_REPORT](B6_REPORT.md) |
+| B7 | Hardening and eval | ⏳ next | |
 
 ---
 
@@ -62,14 +62,14 @@
 | 15 | 🟠 | Money is float everywhere | `Decimal` in checks; integer paise stored; exact contract strings |
 | 25 | 🟢 | Email send date vs invoice date | headers excluded (B1) + date must match the vendor's day/month order |
 
-## B6 · Data protection and cost ⏳
+## B6 · Data protection and cost ✅
 
-| # | Sev | Issue | Planned fix |
+| # | Sev | Issue | Fix |
 |---|---|---|---|
-| 5 | 🔴 | Bank accounts sent to the LLM | drop the vendor master from the prompt; mask accounts |
-| 16 | 🟠 | Cost dashboard about 1000× too low | correct the price table; unknown model raises |
-| 17 | 🟠 | Over the ₹1.50/doc and 10 s budget | slim prompt; one call; cheaper model |
-| 28 | 🟢 | FX rate hard-coded | configurable |
+| 5 | 🔴 | Bank accounts sent to the LLM | no vendor master, policy or example invoices in the prompt; accounts masked to the last 4 |
+| 16 | 🟠 | Cost dashboard about 1000× too low | published per-million prices; an unpriced model is refused |
+| 17 | 🟠 | Over the ₹1.50/doc and 10 s budget | 1 call, prompt 14× smaller, effort low, escalation, cost cap: Haiku ₹0.048 / p95 4.7 s |
+| 28 | 🟢 | FX rate hard-coded | `LEDGERLINE_USD_TO_INR` |
 
 ## B7 · Hardening and eval ⏳
 

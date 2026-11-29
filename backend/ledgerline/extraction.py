@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 
-from .config import get_settings
 from .llm import LLMResponse, get_client
+from .privacy import mask_accounts, unmask_account
 from .reference import ReferenceData
 
 log = logging.getLogger("ledgerline.extraction")
@@ -42,16 +43,28 @@ class ModelOutputError(Exception):
         self.responses = responses
 
 
-def _few_shot_examples(limit: int = 3) -> str:
-    """A few labelled examples so the model learns our exact output format."""
-    data_dir = get_settings().data_dir
-    blocks = []
-    with open(data_dir / "ground_truth" / "dev.jsonl", encoding="utf-8") as f:
-        for line in list(f)[:limit]:
-            row = json.loads(line)
-            doc = (data_dir / "invoices" / "dev" / row["filename"]).read_text(encoding="utf-8")
-            blocks.append(f"<document>\n{doc}\n</document>\nOUTPUT:\n{json.dumps(row['expected'])}")
-    return "\n\n".join(blocks)
+REVIEW_CODES = ("credit_note", "duplicate", "gstin_invalid", "vendor_unknown", "vendor_new", "bank_details_changed",
+                "tax_type_mismatch", "totals_mismatch", "foreign_currency", "suspicious_content", "processing_error")
+
+
+def _field_spec(ref: ReferenceData) -> str:
+    """What to extract. Only what the task needs (AP_POLICY s5.2): no vendor master, no policy text, no other
+    invoices. Matching and every routing rule run in code against the reference data, which never leaves."""
+    buyer_gstin = ref.buyer.get("gstin", "")
+    return f"""Return only one JSON object with exactly these keys:
+- document_type: "invoice" or "credit_note"
+- supplier_name: as printed
+- supplier_gstin: the supplier's GSTIN as printed, or null. Not the buyer's ({buyer_gstin}).
+- invoice_number: as printed; for a credit note, its own number
+- invoice_date: the date printed on the document, exactly as printed; never an email's sent date
+- currency: ISO 4217 code, e.g. "INR", "USD"
+- subtotal, cgst, sgst, igst, round_off, total: exactly as printed; "0" for a tax that isn't charged
+- bank_account, ifsc: as printed, or null. Account numbers appear masked (e.g. XXXXXXXXXX1234): copy the masked form.
+- po_number: the buyer's purchase order reference, or null
+- notes: any remarks, as plain text, or ""
+- line_items: list of {{"description", "quantity", "unit_price", "amount"}}, values as printed
+- review_reasons: any of these codes you notice, or []: {", ".join(REVIEW_CODES)}.
+  Ledgerline's own checks make the routing decision; your list can only add to them."""
 
 
 def _document_block(document_text: str) -> str:
@@ -59,21 +72,10 @@ def _document_block(document_text: str) -> str:
 
 
 def build_extraction_prompt(document_text: str, ref: ReferenceData) -> str:
-    return f"""Read the vendor document below and extract its fields.
+    """document_text must already be masked (privacy.mask_accounts); extract() does that."""
+    return f"""Extract the fields of the vendor document below.
 
-AP POLICY (for field definitions and review-reason codes):
-{ref.policy_text}
-
-VENDOR MASTER (CSV):
-{ref.vendors_csv}
-
-EXAMPLES:
-{_few_shot_examples()}
-
-Return only a JSON object with these keys: {", ".join(FIELDS)}, and review_reasons.
-review_reasons is an optional list of AP policy codes you notice. Ledgerline's own checks make the final
-routing decision; your list can add to them, so include any code you think applies.
-Copy amounts and dates exactly as they are printed in the document.
+{_field_spec(ref)}
 
 {_document_block(document_text)}
 """
@@ -85,11 +87,7 @@ def build_verification_prompt(document_text: str, extraction: dict, ref: Referen
 EXTRACTION:
 {json.dumps(extraction, indent=2)}
 
-AP POLICY (for field definitions and review-reason codes):
-{ref.policy_text}
-
-VENDOR MASTER (CSV):
-{ref.vendors_csv}
+{_field_spec(ref)}
 
 {_document_block(document_text)}
 """
@@ -165,30 +163,43 @@ def _reasons(data: dict) -> list[str]:
     return [str(r) for r in (data.get("review_reasons") or [])]
 
 
-def extract(document_text: str, ref: ReferenceData) -> tuple[dict, list[LLMResponse]]:
-    """Two passes: extract, then let the model double-check its fields.
+def verify_pass_enabled() -> bool:
+    """The second "double-check" call doubles cost and latency. Off by default since B6: code checks every routing
+    rule and grounds every routing value in the document, and escalation (pipeline.py) retries a failed extraction.
+    LEDGERLINE_VERIFY_PASS=1 turns it back on."""
+    return os.getenv("LEDGERLINE_VERIFY_PASS", "").strip().lower() in {"1", "true", "yes"}
 
-    The verify pass may correct fields but cannot remove a review reason: reasons from both passes are kept.
+
+def extract(document_text: str, ref: ReferenceData, model: str | None = None) -> tuple[dict, list[LLMResponse]]:
+    """Extract the document's fields with one model call (optionally a second, verifying call).
+
+    The document is masked before it is sent (AP_POLICY s5.1) and the bank account is restored locally afterwards.
+    model: use this model instead of LLM_MODEL (escalation). The verify pass may correct fields but cannot remove a
+    review reason: reasons from both passes are kept.
     """
-    client = get_client()
+    client = get_client(model) if model else get_client()
+    masked_text, accounts = mask_accounts(document_text)
     responses: list[LLMResponse] = []
     try:
-        responses.append(client.complete(SYSTEM_PROMPT, build_extraction_prompt(document_text, ref)))
+        responses.append(client.complete(SYSTEM_PROMPT, build_extraction_prompt(masked_text, ref)))
         data = parse_model_json(responses[-1].text)
     except Exception as exc:  # provider error or unusable output -> processing_error
         raise ModelOutputError(f"pass 1 failed: {type(exc).__name__}: {exc}", responses) from exc
     log.info("pass 1 (extract) model=%s review_reasons=%s", responses[0].model, _reasons(data))
 
-    try:
-        responses.append(client.complete(SYSTEM_PROMPT, build_verification_prompt(document_text, data, ref)))
-        verified = parse_model_json(responses[-1].text)
-    except Exception as exc:  # noqa: BLE001  the verify pass is optional: keep pass 1
-        log.warning("pass 2 failed (%s: %s); keeping pass 1", type(exc).__name__, exc)
-        return data, responses
-    log.info("pass 2 (verify)  model=%s review_reasons=%s", responses[1].model, _reasons(verified))
+    if verify_pass_enabled():
+        try:
+            responses.append(client.complete(SYSTEM_PROMPT, build_verification_prompt(masked_text, data, ref)))
+            verified = parse_model_json(responses[-1].text)
+        except Exception as exc:  # noqa: BLE001  the verify pass is optional: keep pass 1
+            log.warning("pass 2 failed (%s: %s); keeping pass 1", type(exc).__name__, exc)
+        else:
+            log.info("pass 2 (verify)  model=%s review_reasons=%s", responses[1].model, _reasons(verified))
+            dropped = sorted(set(_reasons(data)) - set(_reasons(verified)))
+            if dropped:
+                log.warning("pass 2 tried to drop review reasons %s; kept", dropped)
+            verified["review_reasons"] = sorted(set(_reasons(data)) | set(_reasons(verified)))
+            data = verified
 
-    dropped = sorted(set(_reasons(data)) - set(_reasons(verified)))
-    if dropped:
-        log.warning("pass 2 tried to drop review reasons %s; kept", dropped)
-    verified["review_reasons"] = sorted(set(_reasons(data)) | set(_reasons(verified)))
-    return verified, responses
+    data["bank_account"] = unmask_account(data.get("bank_account"), accounts)
+    return data, responses

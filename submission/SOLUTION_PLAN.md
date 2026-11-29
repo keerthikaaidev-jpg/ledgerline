@@ -12,7 +12,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 | B3 ✅ | Identity and duplicates | 3, 4, 10, 6 |
 | B4 ✅ | Remaining policy rules | 11, 12 |
 | B5 ✅ | Parsing, money, never losing a document | 7, 15, 25 |
-| B6 | Data protection and cost | 5, 16, 17, 28 |
+| B6 ✅ | Data protection and cost | 5, 16, 17, 28 |
 | B7 | Hardening, eval and tests | 13, 27, 18, 29 |
 
 ---
@@ -118,7 +118,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B6: Data protection and cost
+## B6: Data protection and cost ✅ done (see `ai-logs/B6_REPORT.md`)
 
 **Issues:** 5 (bank accounts sent to the LLM) · 16 (dashboard about 1000× low) · 17 (over budget) · 28 (hard-coded FX rate)
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from decimal import Decimal
@@ -67,21 +68,39 @@ def predict(args: argparse.Namespace) -> None:
     conn = db.connect(db_path)
     documents = sorted((p for p in Path(args.input).iterdir() if p.suffix.lower() in SUPPORTED_SUFFIXES),
                        key=lambda p: (p.stem, p.name))  # document_id order
+    cap = args.max_cost_usd if args.max_cost_usd is not None else _env_float("LEDGERLINE_MAX_COST_USD")
     failed = 0
     with open(args.output, "w", encoding="utf-8") as out:
         for path in documents:
-            try:
-                text = path.read_bytes().decode("utf-8")
-                line = to_contract(process_document(conn, ref, text, path.stem, filename=path.name))
-            except Exception as exc:  # noqa: BLE001  unreadable file or storage failure: still write its line
-                conn.rollback()
-                print(f"[processing_error] {path.name}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            spent = _spent_usd(conn)
+            if cap is not None and spent >= cap:
+                # Spending cap reached: no more model calls. The document is still written (never skipped) and goes
+                # to review, so stopping early can never route anything as ready.
+                print(f"[processing_error] {path.name}: cost cap ${cap:.4f} reached (spent ${spent:.4f})",
+                      file=sys.stderr)
                 line = processing_error_line(path.stem)
+            else:
+                try:
+                    text = path.read_bytes().decode("utf-8")
+                    line = to_contract(process_document(conn, ref, text, path.stem, filename=path.name))
+                except Exception as exc:  # noqa: BLE001  unreadable file or storage failure: still write its line
+                    conn.rollback()
+                    print(f"[processing_error] {path.name}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                    line = processing_error_line(path.stem)
             if "processing_error" in line["review_reasons"]:
                 failed += 1
             out.write(json.dumps(line, ensure_ascii=False) + "\n")
     print(f"wrote {len(documents)}/{len(documents)} predictions to {args.output} "
-          f"({failed} with processing_error)")
+          f"({failed} with processing_error); LLM spend ${_spent_usd(conn):.4f}")
+
+
+def _spent_usd(conn) -> float:
+    return float(conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM llm_calls").fetchone()[0])
+
+
+def _env_float(name: str) -> float | None:
+    value = os.getenv(name, "").strip()
+    return float(value) if value else None
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -92,6 +111,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--input", required=True, help="folder containing .txt / .eml / .json documents")
     p.add_argument("--reference", default=None, help="folder with vendors.csv, paid_invoices.csv, buyer.json")
     p.add_argument("--output", required=True, help="where to write predictions (JSON Lines)")
+    p.add_argument("--max-cost-usd", type=float, default=None,
+                   help="stop calling the model once this batch's LLM spend reaches this many USD; remaining "
+                        "documents are written as processing_error (default: LEDGERLINE_MAX_COST_USD, or no cap)")
     p.add_argument("--db", default=None, help="SQLite file to use (default: a fresh temporary database)")
     args = parser.parse_args(argv)
     if args.command == "predict":

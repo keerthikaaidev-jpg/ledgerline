@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from . import db, decisions
 from .auth import User, approver, current_user
-from .config import USD_TO_INR, get_settings, setup_logging
+from .config import get_settings, setup_logging, usd_to_inr
 from .pipeline import process_document
 from .reference import load_reference
 
@@ -97,7 +97,7 @@ def stats(user: User = Depends(current_user), conn=Depends(get_conn)):
         "FROM llm_calls c JOIN invoices i ON i.id = c.invoice_id WHERE i.org_id = ?",
         (user.org_id,),
     ).fetchone()
-    total_inr = row["cost_usd"] * USD_TO_INR
+    total_inr = row["cost_usd"] * usd_to_inr()
     return {
         "invoices_processed": row["invoices"],
         "llm_cost_inr": round(total_inr, 2),

@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
+from dataclasses import dataclass
 from decimal import Decimal
 
 from . import db
@@ -92,6 +94,47 @@ def route(code_reasons: list[str], model_reasons: list[str]) -> tuple[list[str],
     return reasons, sources
 
 
+@dataclass
+class _Attempt:
+    data: dict
+    inv: Invoice
+    code_reasons: list[str]
+    warnings: list[str]
+    responses: list
+    failed: bool  # unusable output, an error, or a value not found in the document
+
+
+def _attempt(conn: sqlite3.Connection, ref: ReferenceData, raw_text: str, document_id: str, org_id: str,
+             model: str | None) -> _Attempt:
+    """One extraction with one model, then every check. Never raises."""
+    try:
+        data, responses = extract(raw_text, ref, model=model) if model else extract(raw_text, ref)
+    except ModelOutputError as exc:
+        log.warning("[%s] %s -> processing_error", document_id, exc)
+        return _Attempt({}, normalize({}), ["processing_error"] + check_suspicious_content(raw_text),
+                        [f"model output unusable: {exc}"], exc.responses, failed=True)
+    except Exception as exc:  # e.g. an unpriced escalation model: still never lose the document
+        log.exception("[%s] extraction failed -> processing_error", document_id)
+        return _Attempt({}, normalize({}), ["processing_error"] + check_suspicious_content(raw_text),
+                        [f"processing failed: {type(exc).__name__}: {exc}"], [], failed=True)
+    try:
+        month_first = vendor_prints_month_first(ref, data)
+        inv = normalize(data, month_first=month_first)
+        if is_credit_note_document(raw_text):  # AP_POLICY s2: the document decides, not the model's label
+            inv.document_type = "credit_note"
+        code_reasons = run_checks(conn, ref, inv, raw_text, org_id)
+        ungrounded = grounding_failures(data, inv, raw_text, month_first=month_first)
+    except Exception as exc:  # a bad value or a bug in a check must not lose the document
+        log.exception("[%s] processing failed -> processing_error", document_id)
+        return _Attempt(data, normalize({}), ["processing_error"] + check_suspicious_content(raw_text),
+                        [f"processing failed: {type(exc).__name__}: {exc}"], responses, failed=True)
+    if ungrounded:
+        log.warning("[%s] extracted values not found in the document: %s", document_id, ungrounded)
+        return _Attempt(data, inv, [*code_reasons, "processing_error"],
+                        [f"not found in document: {field}" for field in ungrounded], responses, failed=True)
+    return _Attempt(data, inv, code_reasons, [], responses, failed=False)
+
+
 def process_document(
     conn: sqlite3.Connection,
     ref: ReferenceData,
@@ -100,32 +143,16 @@ def process_document(
     org_id: str = "meridian",
     filename: str | None = None,
 ) -> dict:
-    # AP_POLICY s3 processing_error: never skipped or dropped. Any failure below still stores the document,
-    # sends it to review, and records the LLM calls that were made.
-    responses: list = []
-    warnings: list[str] = []
-    try:
-        data, responses = extract(raw_text, ref)
-        month_first = vendor_prints_month_first(ref, data)
-        inv = normalize(data, month_first=month_first)
-        if is_credit_note_document(raw_text):  # AP_POLICY s2: the document decides, not the model's label
-            inv.document_type = "credit_note"
-        code_reasons = run_checks(conn, ref, inv, raw_text, org_id)
-        ungrounded = grounding_failures(data, inv, raw_text, month_first=month_first)
-        if ungrounded:
-            log.warning("[%s] extracted values not found in the document: %s", document_id, ungrounded)
-            code_reasons.append("processing_error")
-            warnings = [f"not found in document: {field}" for field in ungrounded]
-    except ModelOutputError as exc:
-        log.warning("[%s] %s -> processing_error", document_id, exc)
-        data, responses, inv = {}, exc.responses, normalize({})
-        code_reasons = ["processing_error"] + check_suspicious_content(raw_text)
-        warnings = [f"model output unusable: {exc}"]
-    except Exception as exc:  # a bad value or a bug in a check must not lose the document
-        log.exception("[%s] processing failed -> processing_error", document_id)
-        data, inv = {}, normalize({})
-        code_reasons = ["processing_error"] + check_suspicious_content(raw_text)
-        warnings = [f"processing failed: {type(exc).__name__}: {exc}"]
+    # AP_POLICY s3 processing_error: never skipped or dropped. Every attempt stores the document, sends it to review
+    # on failure, and records the LLM calls it made. A failed attempt is retried once on LEDGERLINE_ESCALATION_MODEL.
+    attempt = _attempt(conn, ref, raw_text, document_id, org_id, model=None)
+    responses = attempt.responses
+    escalation = os.getenv("LEDGERLINE_ESCALATION_MODEL", "").strip()
+    if attempt.failed and escalation:
+        log.warning("[%s] escalating to %s: %s", document_id, escalation, attempt.warnings)
+        attempt = _attempt(conn, ref, raw_text, document_id, org_id, model=escalation)
+        responses = responses + attempt.responses
+    data, inv, code_reasons, warnings = attempt.data, attempt.inv, attempt.code_reasons, attempt.warnings
 
     model_reasons = [str(r) for r in (data.get("review_reasons") or [])]
     review_reasons, reason_sources = route(code_reasons, model_reasons)

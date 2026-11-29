@@ -98,6 +98,7 @@ def test_provider_outage_is_processing_error(conn, ref, monkeypatch):
 
 
 def test_outage_on_verify_pass_keeps_first_pass(conn, ref, monkeypatch):
+    monkeypatch.setenv("LEDGERLINE_VERIFY_PASS", "1")  # off by default since B6
     monkeypatch.setattr("ledgerline.extraction.get_client", lambda: FailingClient(ok=1))
     inv = process(conn, ref)
     assert inv["invoice_number"] == "SIS/26-27/0042"

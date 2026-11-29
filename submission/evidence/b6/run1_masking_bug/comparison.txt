@@ -1,0 +1,11 @@
+Run 1 (before the masking fix): dev_014's invoice number CN-2026-04417 was masked as CN-XXXXX4417, so every model
+returned the masked form and grounding sent dev_014 to review as processing_error. Fixed in privacy.py; see run 2.
+
+[haiku-5.5] missed=[] extra=[] approvals_wrong=[] processing_error=['dev_014']
+[sonnet-5.5] missed=[] extra=['dev_009'] approvals_wrong=[] processing_error=['dev_014']
+[opus-5.5] missed=[] extra=[] approvals_wrong=[] processing_error=['dev_014']
+| model | docs | missed | extra | exact | appr wrong | proc_err | Rs/doc | USD total | p50 s | p95 s | in tok/doc | out tok/doc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| haiku-5.5 | 24 | 0/13 | 0/11 | 23/24 | 0 | 1 | 0.049 | 0.0133 | 3.8 | 4.9 | 1270 | 853 |
+| sonnet-5.5 | 24 | 0/13 | 1/11 | 20/24 | 0 | 1 | 0.538 | 0.1469 | 2.7 | 4.8 | 1270 | 357 |
+| opus-5.5 | 24 | 0/13 | 0/11 | 23/24 | 0 | 1 | 1.409 | 0.3842 | 5.1 | 6.0 | 1270 | 546 |

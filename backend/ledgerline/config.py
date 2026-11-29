@@ -10,7 +10,15 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(REPO_ROOT / ".env")
 
-USD_TO_INR = 88.0  # finance's planning rate
+DEFAULT_USD_TO_INR = 88.0  # finance's planning rate
+
+
+def usd_to_inr() -> float:
+    """USD to INR for cost reporting. LEDGERLINE_USD_TO_INR overrides the planning rate (issue 28)."""
+    return float(os.getenv("LEDGERLINE_USD_TO_INR", DEFAULT_USD_TO_INR))
+
+
+USD_TO_INR = DEFAULT_USD_TO_INR  # kept for old imports; use usd_to_inr()
 
 
 def setup_logging() -> None:

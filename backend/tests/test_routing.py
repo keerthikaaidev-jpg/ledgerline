@@ -71,7 +71,8 @@ def test_html_markup_is_suspicious(conn, ref, script):
     assert "suspicious_content" in inv["review_reasons"]
 
 
-def test_verify_pass_cannot_drop_a_reason(conn, ref, script):
+def test_verify_pass_cannot_drop_a_reason(conn, ref, script, monkeypatch):
+    monkeypatch.setenv("LEDGERLINE_VERIFY_PASS", "1")  # off by default since B6
     script(canned(review_reasons=["vendor_new"]), canned(review_reasons=[]))
     inv = process_document(conn, ref, DEV_001, "doc_verify")
     assert inv["needs_review"] is True
@@ -126,7 +127,8 @@ def test_fenced_json_is_accepted(conn, ref, script):
     assert "processing_error" not in inv["review_reasons"]
 
 
-def test_bad_verify_pass_keeps_first_pass(conn, ref, script):
+def test_bad_verify_pass_keeps_first_pass(conn, ref, script, monkeypatch):
+    monkeypatch.setenv("LEDGERLINE_VERIFY_PASS", "1")
     script(canned(), "not json at all")
     inv = process_document(conn, ref, DEV_001, "doc_bad_verify")
     assert inv["invoice_number"] == "SIS/26-27/0042"

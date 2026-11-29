@@ -1,0 +1,8 @@
+== B5 commit (ab87fb9), before B6
+model calls per document: 2
+characters sent per document (avg over 30 docs, all calls): 39,202
+vendor-master account numbers present in prompts (summed over docs): 1110
+== after B6
+model calls per document: 1
+characters sent per document (avg over 30 docs, all calls): 2,872
+vendor-master account numbers present in prompts (summed over docs): 0

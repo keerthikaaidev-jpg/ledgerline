@@ -74,8 +74,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Impact:** Each vendor account leaves Meridian about 6,000 times a month. This also breaks §5.2 ("only what the task needs") and inflates cost.
 - **How I found it:** Reading the prompt builders.
 - **Fix:** Remove the vendor master from the prompt (matching moves to code); mask accounts to the last 4 digits; use no real example invoices.
-- **Regression test:** `test_no_full_account_number_in_prompt`
-- **Status:** not fixed
+- **Regression test:** `test_no_account_number_is_in_any_prompt` (all 30 documents), `test_what_the_provider_actually_receives_has_no_account`, `test_masked_account_from_the_model_is_restored_for_the_checks`, `test_prompt_carries_no_vendor_master_policy_or_other_invoices`
+- **Status:** fixed in batch B6. Vendor-master account numbers in prompts went from 1,110 (30 documents) to 0; the document's own account is masked to its last 4 digits and restored locally. See `ai-logs/B6_REPORT.md`.
 
 ### F6: Wrong dates, crashing amounts, and silently skipped documents
 
@@ -115,8 +115,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Impact:** The CTO's $165 for about 2,400 documents is about **₹6 per document**; the dashboard says ₹0.006. That is about 4× over the ₹1.50 target.
 - **How I found it:** Reading `pricing.py` and checking it against the CTO's bill.
 - **Fix:** Correct prices; fail on unknown models; record every call; shrink the prompt; pick the model from the eval.
-- **Regression test:** `test_cost_matches_published_price`, `test_unknown_model_raises`
-- **Status:** not fixed
+- **Regression test:** `test_published_prices_per_million_tokens`, `test_cto_bill_reconciles`, `test_unknown_model_price_is_an_error_not_zero`, `test_batch_stops_calling_the_model_at_the_cost_cap`
+- **Status:** fixed in batch B6. Prices corrected (the dashboard was the wrong number); live cost per document is ₹0.048 on Haiku 5.5 and ₹1.40 on Opus 5.5, against about ₹10.2 for the starter on Opus; p95 4.7 s / 6.5 s. See `ai-logs/B6_REPORT.md`.
 
 ## Everything else I found (one line each)
 
