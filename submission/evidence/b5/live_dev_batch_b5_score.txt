@@ -1,0 +1,30 @@
+doc      label                                    predicted                                        verdict
+dev_001  []                                       []                                               exact
+dev_002  []                                       []                                               exact
+dev_003  []                                       []                                               exact
+dev_004  ['tax_type_mismatch']                    ['tax_type_mismatch']                            exact
+dev_005  ['bank_details_changed']                 ['bank_details_changed']                         exact
+dev_006  []                                       ['processing_error']                             extra review
+dev_007  ['credit_note']                          ['processing_error']                             routed right, reasons differ
+dev_008  ['totals_mismatch']                      ['processing_error']                             routed right, reasons differ
+dev_009  []                                       ['processing_error']                             extra review
+dev_010  ['gstin_invalid', 'vendor_unknown']      ['processing_error']                             routed right, reasons differ
+dev_011  ['vendor_new']                           ['processing_error']                             routed right, reasons differ
+dev_012  ['suspicious_content', 'vendor_new']     ['processing_error', 'suspicious_content']       routed right, reasons differ
+dev_013  ['suspicious_content']                   ['processing_error', 'suspicious_content']       routed right, reasons differ
+dev_014  ['foreign_currency']                     ['processing_error']                             routed right, reasons differ
+dev_015  ['duplicate']                            ['processing_error']                             routed right, reasons differ
+dev_016  []                                       ['processing_error']                             extra review
+dev_017  []                                       ['processing_error']                             extra review
+dev_018  ['vendor_unknown']                       ['processing_error']                             routed right, reasons differ
+dev_019  ['duplicate']                            ['processing_error']                             routed right, reasons differ
+dev_020  []                                       ['processing_error']                             extra review
+dev_021  []                                       ['processing_error']                             extra review
+dev_022  []                                       ['processing_error']                             extra review
+dev_023  []                                       ['processing_error']                             extra review
+dev_024  ['bank_details_changed']                 ['processing_error']                             routed right, reasons differ
+
+lines written: 24/24
+missed reviews: 0/13   extra reviews: 8/11   exact reasons: 5
+latency p50 0.0s  p95 22.6s
+avg tokens in/out: 2977 / 483
