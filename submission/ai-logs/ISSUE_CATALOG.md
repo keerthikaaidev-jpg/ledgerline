@@ -8,8 +8,8 @@
 | B1 | Code decides routing | ✅ | [B1_REPORT](B1_REPORT.md) |
 | B2 | Approvals and payments | ✅ | [B2_REPORT](B2_REPORT.md) |
 | B3 | Identity and duplicates | ✅ | [B3_REPORT](B3_REPORT.md) |
-| B4 | Remaining policy rules | ⏳ next | |
-| B5 | Parsing and money | ⏳ | |
+| B4 | Remaining policy rules | ✅ | [B4_REPORT](B4_REPORT.md) |
+| B5 | Parsing and money | ⏳ next | |
 | B6 | Data protection and cost | ⏳ | |
 | B7 | Hardening and eval | ⏳ | |
 
@@ -47,12 +47,12 @@
 | 10 | 🔴 | GSTIN checksum never checked | full match + Appendix A checksum |
 | 6 | 🔴 | Indian dates parsed month first (moved from B5) | day-first; month-first for US vendors |
 
-## B4 · Remaining policy rules ⏳
+## B4 · Remaining policy rules ✅
 
-| # | Sev | Issue | Planned fix |
+| # | Sev | Issue | Fix |
 |---|---|---|---|
-| 11 | 🔴 | `credit_note`, `foreign_currency`, `vendor_new` not in code | add the three checks |
-| 12 | 🔴 | Required approvals wrong (`>` 5 lakh; foreign and credit note ignored) | ≥ 5 lakh or foreign → 2; credit note → 0 |
+| 11 | 🔴 | `credit_note`, `foreign_currency`, `vendor_new` not in code | credit note read from the document; non-INR; onboarded < 90 days |
+| 12 | 🔴 | Required approvals wrong (`>` 5 lakh; foreign and credit note ignored) | credit note 0; foreign or ≥ ₹5,00,000 → 2; else 1 |
 
 ## B5 · Parsing and money ⏳
 

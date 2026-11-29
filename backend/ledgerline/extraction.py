@@ -124,6 +124,8 @@ def validate_extraction(data) -> dict:
         raise ValueError("no stated total")
     if data.get("invoice_number") in (None, ""):
         raise ValueError("no invoice number")
+    if data.get("invoice_date") in (None, ""):
+        raise ValueError("no invoice date")  # the FY (duplicates) and vendor_new depend on it
     doc_type = DOCUMENT_TYPES.get(str(data.get("document_type") or "").strip().lower())
     if doc_type is None:
         raise ValueError(f"unknown document_type {data.get('document_type')!r}")

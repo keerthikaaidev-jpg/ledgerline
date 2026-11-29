@@ -103,8 +103,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Impact:** Missed tax errors and fake GSTINs, alongside false reviews on most Maharashtra vendors.
 - **How I found it:** Reading the code against AP_POLICY §3/§4.
 - **Fix:** Correct each rule and add the five missing ones.
-- **Regression test:** `test_intra_state_igst_is_mismatch`, `test_intra_state_cgst_sgst_is_fine`, `test_round_off_is_included_in_totals`, `test_totals_difference_of_exactly_one_rupee_is_within_tolerance` (done); `test_bad_checksum_rejected`, `test_five_lakh_needs_two_approvals` (planned)
-- **Status:** partly fixed. Tax type and totals were fixed in B1, and the GSTIN checksum in B3. The missing codes and required approvals are B4.
+- **Regression test:** `test_intra_state_igst_is_mismatch`, `test_round_off_is_included_in_totals`, `test_invalid_gstins_are_rejected`, `test_vendor_new_boundary`, `test_required_approvals`, `test_e_invoice_crn_is_a_credit_note_even_if_the_model_says_invoice`, `test_required_approvals_match_every_dev_label`
+- **Status:** fixed. Tax type and totals in B1, the GSTIN checksum in B3, and the missing codes (`credit_note`, `foreign_currency`, `vendor_new`) and required approvals in B4. With code alone, all 24 dev documents now route exactly per the labels. See `ai-logs/B4_REPORT.md`.
 
 ### F8: The cost dashboard under-reports about 1000×
 

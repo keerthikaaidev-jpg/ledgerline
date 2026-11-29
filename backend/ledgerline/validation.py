@@ -5,6 +5,7 @@ These decide routing (see pipeline.py). The model's review reasons can only be a
 from __future__ import annotations
 
 import html
+import json
 import re
 import sqlite3
 import unicodedata
@@ -27,6 +28,8 @@ GSTIN_PATTERN = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
 GSTIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 BUYER_STATE_CODE = "27"  # Maharashtra. A string: GSTIN prefixes are compared as text.
 TOTALS_TOLERANCE = 1.00  # AP_POLICY s3: a difference of exactly Rs 1.00 is within tolerance
+VENDOR_NEW_DAYS = 90  # AP_POLICY s3 vendor_new: onboarded fewer than 90 days before the document date
+TWO_APPROVAL_TOTAL = Decimal("500000.00")  # AP_POLICY s4.1: Rs 5,00,000.00 or more needs two approvals
 
 # The review-reason codes in AP_POLICY section 3. Anything else the model returns is dropped.
 POLICY_CODES = frozenset({
@@ -197,6 +200,58 @@ def check_bank_details(inv: Invoice, vendor: dict | None) -> list[str]:
     return []
 
 
+# ---- AP_POLICY s2 credit notes, s3 foreign_currency and vendor_new, s4.1 required approvals -----------
+
+# A title line: "CREDIT NOTE", "Tax Credit Note", "CREDIT NOTE (ORIGINAL FOR RECIPIENT)" or an email subject
+# "Subject: Credit Note CN/12 - ...". A remark that merely mentions a credit note is not a title.
+_CREDIT_NOTE_TITLE = re.compile(r"^\s*(subject:\s*)?(tax\s+)?credit\s+note\b", re.IGNORECASE | re.MULTILINE)
+_EINVOICE_CRN = re.compile(r'"Typ"\s*:\s*"CRN"', re.IGNORECASE)
+
+
+def is_credit_note_document(raw_text: str) -> bool:
+    """AP_POLICY s2: "one titled 'Credit Note', or an e-invoice whose DocDtls.Typ is CRN". Read from the
+    document itself, so a model that labels a credit note "invoice" can't get it approved for payment."""
+    if raw_text.lstrip().startswith("{"):
+        try:
+            doc = json.loads(raw_text)
+        except ValueError:
+            return bool(_EINVOICE_CRN.search(raw_text))
+        typ = (doc.get("DocDtls") or {}).get("Typ") if isinstance(doc, dict) else None
+        return str(typ or "").strip().upper() == "CRN"
+    return bool(_CREDIT_NOTE_TITLE.search(raw_text))
+
+
+def check_credit_note(inv: Invoice) -> list[str]:
+    return ["credit_note"] if inv.document_type == "credit_note" else []
+
+
+def check_foreign_currency(inv: Invoice) -> list[str]:
+    return [] if is_domestic(inv.currency) else ["foreign_currency"]
+
+
+def check_vendor_new(inv: Invoice, vendor: dict | None) -> list[str]:
+    """The matched vendor's onboarded_on is fewer than 90 days before the document date (or after it).
+    Not raised for unknown vendors (vendor_unknown covers them). A missing or unreadable onboarding date is
+    treated as new: we can't show the vendor is established."""
+    if vendor is None or inv.invoice_date is None:
+        return []
+    try:
+        onboarded = date.fromisoformat((vendor.get("onboarded_on") or "").strip())
+    except ValueError:
+        return ["vendor_new"]
+    return ["vendor_new"] if (inv.invoice_date - onboarded).days < VENDOR_NEW_DAYS else []
+
+
+def required_approvals(inv: Invoice) -> int:
+    """AP_POLICY s4.1. Credit notes 0 (never approved for payment); foreign currency 2; Rs 5,00,000.00 or
+    more 2; otherwise 1. An unknown total gets the stricter count."""
+    if inv.document_type == "credit_note":
+        return 0
+    if not is_domestic(inv.currency) or inv.total is None:
+        return 2
+    return 2 if Decimal(str(inv.total)) >= TWO_APPROVAL_TOTAL else 1
+
+
 def _deobfuscate(text: str) -> str:
     """Undo the usual disguises: full-width/compatibility forms, HTML entities, URL encoding, look-alikes."""
     text = unicodedata.normalize("NFKC", text)
@@ -325,8 +380,11 @@ def run_checks(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice, raw_t
     vendor = find_vendor(ref, inv.currency, inv.supplier_gstin, inv.supplier_name)
     buyer_state = str(ref.buyer.get("state_code") or BUYER_STATE_CODE)
     return (
-        check_gstin(inv)
+        check_credit_note(inv)
+        + check_foreign_currency(inv)
+        + check_gstin(inv)
         + check_vendor(vendor)
+        + check_vendor_new(inv, vendor)
         + check_tax_type(inv, buyer_state)
         + check_totals(inv)
         + check_duplicate(conn, ref, inv, org_id)

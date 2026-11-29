@@ -10,7 +10,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 | B1 ✅ | Code decides routing, and documents are treated as hostile | 1, 23, 26, 9, 14 |
 | B2 ✅ | Approvals and payments | 2, 21, 22, 19, 20, 24 |
 | B3 ✅ | Identity and duplicates | 3, 4, 10, 6 |
-| B4 | Remaining policy rules | 11, 12 |
+| B4 ✅ | Remaining policy rules | 11, 12 |
 | B5 | Parsing, money, never losing a document | 7, 15, 25 |
 | B6 | Data protection and cost | 5, 16, 17, 28 |
 | B7 | Hardening, eval and tests | 13, 27, 18, 29 |
@@ -80,7 +80,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B4: Remaining policy rules
+## B4: Remaining policy rules ✅ done (see `ai-logs/B4_REPORT.md`)
 
 **Issues:** 11 (missing `credit_note`, `foreign_currency`, `vendor_new`) · 12 (required approvals). Issue 14 moved to B1, and `processing_error` and `suspicious_content` were done in B1.
 

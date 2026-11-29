@@ -1,0 +1,4 @@
+Commit before B4 (c791e49):
+required_approvals wrong: 3/24  (doc, got, label): [('dev_007', 1, 0), ('dev_014', 1, 2), ('dev_017', 1, 2)]
+After B4:
+required_approvals wrong: 0/24  (doc, got, label): []

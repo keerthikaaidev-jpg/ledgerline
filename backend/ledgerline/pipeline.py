@@ -22,13 +22,12 @@ from .validation import (
     duplicate_key,
     find_vendor,
     grounding_failures,
+    is_credit_note_document,
+    required_approvals,
     run_checks,
 )
 
 log = logging.getLogger("ledgerline.pipeline")
-
-HIGH_VALUE_THRESHOLD = 500000  # invoices above this need two approvals
-
 
 def normalize(data: dict, month_first: bool = False) -> Invoice:
     """month_first: the vendor prints dates month first (AP_POLICY s1: vendors whose country is US)."""
@@ -88,6 +87,8 @@ def process_document(
         vendor = find_vendor(ref, data.get("currency") or "INR", data.get("supplier_gstin"), data.get("supplier_name"))
         us_vendor = (vendor or {}).get("country", "").strip().upper() == "US"
         inv = normalize(data, month_first=us_vendor)
+        if is_credit_note_document(raw_text):  # AP_POLICY s2: the document decides, not the model's label
+            inv.document_type = "credit_note"
         code_reasons = run_checks(conn, ref, inv, raw_text, org_id)
         ungrounded = grounding_failures(data, inv, raw_text)
         if ungrounded:
@@ -108,7 +109,7 @@ def process_document(
     model_reasons = [str(r) for r in (data.get("review_reasons") or [])]
     review_reasons, reason_sources = route(code_reasons, model_reasons)
     needs_review = bool(review_reasons)
-    required_approvals = 2 if (inv.total or 0) > HIGH_VALUE_THRESHOLD else 1
+    approvals_needed = required_approvals(inv)
     status = "needs_review" if needs_review else "ready_for_approval"
 
     log.info("[%s] code=%s model=%s -> %s %s", document_id, sorted(set(code_reasons)), model_reasons,
@@ -134,7 +135,7 @@ def process_document(
             inv.subtotal, inv.cgst, inv.sgst, inv.igst, inv.round_off, inv.total, inv.bank_account, inv.ifsc,
             inv.po_number, inv.notes, json.dumps([asdict(i) for i in inv.line_items]),
             json.dumps(sorted(set(code_reasons)) + warnings),
-            int(needs_review), json.dumps(review_reasons), json.dumps(reason_sources), required_approvals,
+            int(needs_review), json.dumps(review_reasons), json.dumps(reason_sources), approvals_needed,
             status, supplier, number, fy,
         ),
     )
