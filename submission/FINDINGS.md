@@ -36,8 +36,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Evidence from my run (F1 to F3):**
 - **What it could cost Meridian (F1 to F3):** Each duplicate is the full invoice again (about ₹51k, and ₹5 lakh or more on two-approval invoices). At about 4 a month that is **about ₹2 lakh a month**, plus recovery effort and vendor goodwill.
 - **Fix:** One transaction; status guard; `UNIQUE(invoice_id, user_id)` on approvals and `UNIQUE(invoice_id)` on payments; block `duplicate`; require a note on reviewed documents; audit both actions; disable the button while a request is in flight.
-- **Regression test:** `test_repeated_approve_creates_one_payment`, `test_same_user_counts_once`, `test_duplicate_cannot_be_approved`
-- **Status:** not fixed
+- **Regression test:** `tests/test_approvals.py` (28 tests): `test_repeated_approve_creates_one_payment`, `test_concurrent_approvals_create_one_payment`, `test_same_user_twice_counts_once`, `test_duplicate_cannot_be_approved`, `test_note_required_for_reviewed_document`, `test_other_org_cannot_read_or_decide` and more. 27 of them fail on the B1 commit.
+- **Status:** fixed in batch B2. Decisions run in one `BEGIN IMMEDIATE` transaction, with unique indexes on payments and approvals, and the approver comes from a server-side token. 10 concurrent Approve requests against a running server gave 1 payment row. See `B2_REPORT.md`.
 
 ### F3: A changed bank account isn't detected
 

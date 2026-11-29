@@ -1,11 +1,16 @@
-"""HTTP API used by the reviewer UI.  Run: uvicorn ledgerline.api:app --reload"""
+"""HTTP API used by the reviewer UI.  Run: uvicorn ledgerline.api:app --reload
+
+Every endpoint except /api/health needs `Authorization: Bearer <token>`. The caller's identity and org come from
+the token (auth.py), never from the request body or an org header.
+"""
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import db
+from . import db, decisions
+from .auth import User, approver, current_user
 from .config import USD_TO_INR, get_settings, setup_logging
 from .pipeline import process_document
 from .reference import load_reference
@@ -24,13 +29,16 @@ def get_conn():
         conn.close()
 
 
-def get_org(x_org_id: str = Header(default="meridian")) -> str:
-    return x_org_id
-
-
 class DecisionRequest(BaseModel):
-    user_id: str
     note: str = ""
+    user_id: str | None = None  # accepted for old clients and ignored: the approver is the token's user
+
+
+def _decide(fn, conn, invoice_id: int, user: User, note: str) -> dict:
+    try:
+        return fn(conn, invoice_id, approver(user), note)
+    except decisions.DecisionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @app.get("/api/health")
@@ -38,64 +46,56 @@ def health() -> dict:
     return {"ok": True}
 
 
+@app.get("/api/me")
+def me(user: User = Depends(current_user)) -> dict:
+    return {"user_id": user.user_id, "name": user.name, "role": user.role, "org_id": user.org_id}
+
+
 @app.post("/api/invoices")
-async def upload_invoice(file: UploadFile, org_id: str = Depends(get_org), conn=Depends(get_conn)):
+async def upload_invoice(file: UploadFile, user: User = Depends(current_user), conn=Depends(get_conn)):
     raw_text = (await file.read()).decode("utf-8")
     document_id = (file.filename or "upload").rsplit(".", 1)[0]
-    return process_document(conn, load_reference(), raw_text, document_id, org_id=org_id, filename=file.filename)
+    return process_document(conn, load_reference(), raw_text, document_id, org_id=user.org_id,
+                            filename=file.filename)
 
 
 @app.get("/api/invoices")
-def list_invoices(org_id: str = Depends(get_org), conn=Depends(get_conn)):
+def list_invoices(user: User = Depends(current_user), conn=Depends(get_conn)):
     rows = conn.execute(
         "SELECT id, document_id, supplier_name, invoice_number, invoice_date, currency, total, status, "
         "needs_review FROM invoices WHERE org_id = ? ORDER BY id DESC",
-        (org_id,),
+        (user.org_id,),
     ).fetchall()
     return [dict(r) for r in rows]
 
 
 @app.get("/api/invoices/{invoice_id}")
-def get_invoice(invoice_id: int, conn=Depends(get_conn)):
+def get_invoice(invoice_id: int, user: User = Depends(current_user), conn=Depends(get_conn)):
     invoice = db.get_invoice(conn, invoice_id)
-    if invoice is None:
+    if invoice is None or invoice["org_id"] != user.org_id:
         raise HTTPException(status_code=404, detail="Invoice not found")
     return invoice
 
 
 @app.post("/api/invoices/{invoice_id}/approve")
-def approve_invoice(invoice_id: int, body: DecisionRequest, conn=Depends(get_conn)):
-    invoice = db.get_invoice(conn, invoice_id)
-    if invoice is None:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-    conn.execute(
-        "INSERT INTO approvals (invoice_id, user_id, note) VALUES (?, ?, ?)", (invoice_id, body.user_id, body.note)
-    )
-    approvals = conn.execute("SELECT COUNT(*) FROM approvals WHERE invoice_id = ?", (invoice_id,)).fetchone()[0]
-    status = invoice["status"]
-    if approvals >= invoice["required_approvals"]:
-        status = "approved"
-        conn.execute("UPDATE invoices SET status = 'approved' WHERE id = ?", (invoice_id,))
-        conn.execute("INSERT INTO payments (invoice_id, amount) VALUES (?, ?)", (invoice_id, invoice["total"]))
-    conn.commit()
-    return {"id": invoice_id, "approvals": approvals, "required_approvals": invoice["required_approvals"],
-            "status": status}
+def approve_invoice(invoice_id: int, body: DecisionRequest, user: User = Depends(current_user),
+                    conn=Depends(get_conn)):
+    return _decide(decisions.approve, conn, invoice_id, user, body.note)
 
 
 @app.post("/api/invoices/{invoice_id}/reject")
-def reject_invoice(invoice_id: int, body: DecisionRequest, conn=Depends(get_conn)):
-    conn.execute("UPDATE invoices SET status = 'rejected' WHERE id = ?", (invoice_id,))
-    conn.commit()
-    return {"id": invoice_id, "status": "rejected"}
+def reject_invoice(invoice_id: int, body: DecisionRequest, user: User = Depends(current_user),
+                   conn=Depends(get_conn)):
+    return _decide(decisions.reject, conn, invoice_id, user, body.note)
 
 
 @app.get("/api/stats")
-def stats(org_id: str = Depends(get_org), conn=Depends(get_conn)):
+def stats(user: User = Depends(current_user), conn=Depends(get_conn)):
     """Feeds the cost dashboard."""
     row = conn.execute(
         "SELECT COUNT(DISTINCT c.invoice_id) AS invoices, COALESCE(SUM(c.cost_usd), 0) AS cost_usd "
         "FROM llm_calls c JOIN invoices i ON i.id = c.invoice_id WHERE i.org_id = ?",
-        (org_id,),
+        (user.org_id,),
     ).fetchone()
     total_inr = row["cost_usd"] * USD_TO_INR
     return {

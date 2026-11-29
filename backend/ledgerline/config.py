@@ -33,6 +33,7 @@ class Settings:
     db_path: str
     data_dir: Path
     docs_dir: Path
+    users_file: Path
 
 
 def get_settings() -> Settings:
@@ -45,4 +46,6 @@ def get_settings() -> Settings:
         db_path=os.getenv("LEDGERLINE_DB", str(REPO_ROOT / "backend" / "ledgerline.db")),
         data_dir=Path(os.getenv("LEDGERLINE_DATA", str(REPO_ROOT / "data"))),
         docs_dir=REPO_ROOT / "docs",
+        # Who may use the API: token -> user, role and org. See backend/users.dev.json (development only).
+        users_file=Path(os.getenv("LEDGERLINE_USERS_FILE", str(REPO_ROOT / "backend" / "users.dev.json"))),
     )

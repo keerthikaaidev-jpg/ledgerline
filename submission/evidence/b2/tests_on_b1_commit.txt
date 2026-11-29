@@ -1,0 +1,29 @@
+test_approvals.py run against commit 3550030 (before B2):
+27 failed, 1 passed in 5.05s
+FAILED tests/test_approvals.py::test_repeated_approve_creates_one_payment
+FAILED tests/test_approvals.py::test_concurrent_approvals_create_one_payment
+FAILED tests/test_approvals.py::test_payment_uniqueness_is_enforced_by_the_database
+FAILED tests/test_approvals.py::test_payment_amount_is_the_invoice_total
+FAILED tests/test_approvals.py::test_same_user_twice_counts_once
+FAILED tests/test_approvals.py::test_two_approvals_need_two_people
+FAILED tests/test_approvals.py::test_user_id_in_the_body_is_ignored
+FAILED tests/test_approvals.py::test_duplicate_cannot_be_approved
+FAILED tests/test_approvals.py::test_credit_note_cannot_be_approved_for_payment
+FAILED tests/test_approvals.py::test_approve_after_reject_is_refused
+FAILED tests/test_approvals.py::test_reject_after_approve_is_refused
+FAILED tests/test_approvals.py::test_repeated_reject_is_idempotent
+FAILED tests/test_approvals.py::test_note_required_for_reviewed_document
+FAILED tests/test_approvals.py::test_note_optional_for_ready_document
+FAILED tests/test_approvals.py::test_approvals_and_rejections_are_audited
+FAILED tests/test_approvals.py::test_refused_attempts_are_not_recorded_as_decisions
+FAILED tests/test_approvals.py::test_requests_without_a_valid_token_are_refused[get-/api/invoices]
+FAILED tests/test_approvals.py::test_requests_without_a_valid_token_are_refused[get-/api/invoices/1]
+FAILED tests/test_approvals.py::test_requests_without_a_valid_token_are_refused[get-/api/stats]
+FAILED tests/test_approvals.py::test_requests_without_a_valid_token_are_refused[post-/api/invoices/1/approve]
+FAILED tests/test_approvals.py::test_requests_without_a_valid_token_are_refused[post-/api/invoices/1/reject]
+FAILED tests/test_approvals.py::test_upload_without_a_token_is_refused
+FAILED tests/test_approvals.py::test_clerk_can_upload_but_not_decide
+FAILED tests/test_approvals.py::test_me_reports_the_authenticated_user
+FAILED tests/test_approvals.py::test_other_org_cannot_read_or_decide
+FAILED tests/test_approvals.py::test_org_comes_from_the_token_not_a_header
+FAILED tests/test_approvals.py::test_stats_are_scoped_to_the_org

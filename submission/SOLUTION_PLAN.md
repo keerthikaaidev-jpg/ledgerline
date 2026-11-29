@@ -8,7 +8,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 | Batch | Theme | Issues |
 |---|---|---|
 | B1 ✅ | Code decides routing, and documents are treated as hostile | 1, 23, 26, 9, 14 |
-| B2 | Approvals and payments | 2, 21, 22, 19, 20, 24 |
+| B2 ✅ | Approvals and payments | 2, 21, 22, 19, 20, 24 |
 | B3 | Identity and duplicates | 3, 4, 10 |
 | B4 | Remaining policy rules | 11, 12 |
 | B5 | Parsing, money, never losing a document | 6, 7, 15, 25, 8 |
@@ -41,7 +41,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B2: Approvals and payments
+## B2: Approvals and payments ✅ done (see `B2_REPORT.md`)
 
 **Issues:** 2 (a payment per click) · 21 (same approver twice, duplicates approvable, no note) · 22 (reject has no audit) · 19 (no auth) · 20 (tenant leak) · 24 (slow Approve, button not disabled)
 

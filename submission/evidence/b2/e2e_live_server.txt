@@ -1,0 +1,13 @@
+== identity
+GET /api/invoices with no token                            -> 401 {"detail": "Sign in required"}
+GET /api/me as dev-kavya                                   -> 200 {"user_id": "kavya.iyer", "name": "Kavya Iyer (AP Lead)", "role": "approver", "org_id": "meridian"}
+clerk approves                                             -> 403 {"detail": "Only approvers can approve or reject documents"}
+== 10 simultaneous Approve clicks (kavya + sunil), 1 approval required
+status codes: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200] | payment_created true: 1
+payments rows for invoice: 1
+== duplicate, reject/approve order, audit
+approve duplicate (reasons=['duplicate'])                  -> 409 {"detail": "Duplicate invoices can't be approved; reject it instead (AP policy 4.4)"}
+reject the approved invoice                                -> 409 {"detail": "This invoice is already approved and its payment instruction created; it can't be rejected here"}
+approve needs_review doc with empty note                   -> 409 {"detail": "Duplicate invoices can't be approved; reject it instead (AP policy 4.4)"}
+approve needs_review doc with a note                       -> 409 {"detail": "Duplicate invoices can't be approved; reject it instead (AP policy 4.4)"}
+audit_log: [(1, 'kavya.iyer', 'approve', 'ok')]

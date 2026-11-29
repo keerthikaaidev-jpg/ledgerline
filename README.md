@@ -171,6 +171,23 @@ submission/               templates for your write-ups
 
 ## Running my version
 
-_Describe anything that changed about setup or commands._
+Setup and commands are unchanged (`make setup`, `make test`, `make dev`, `make predict`). What changed:
+
+**The API now requires a sign-in token** (batch B2). Every endpoint except `/api/health` needs
+`Authorization: Bearer <token>`. The user, their role and their org come from a server-side user list, never from
+the browser.
+
+- `LEDGERLINE_USERS_FILE` points at the user list. It defaults to `backend/users.dev.json`, which has fictional
+  **development-only** users: `dev-kavya` and `dev-sunil` (approvers) and `dev-clerk` (uploads only). In
+  production, use a file outside the repository with long random tokens.
+- The UI sends `VITE_LEDGERLINE_TOKEN`, which defaults to `dev-kavya`. To test the two-approval flow, run the UI a
+  second time with `VITE_LEDGERLINE_TOKEN=dev-sunil npm run dev -- --port 5174`.
+
+**The batch command is unchanged** and needs no token. It never skips a document: a document that can't be
+processed is written with `needs_review: true` and `processing_error` (batch B1).
+
+**Existing databases** are migrated automatically on start: a new column, the `audit_log` table, and unique
+indexes on approvals and payments. If an old database already holds duplicate payments, the API logs an error
+naming the index it couldn't add, rather than deleting payment records.
 #   l e d g e r l i n e  
  

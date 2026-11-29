@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 
 from .config import USD_TO_INR
@@ -61,7 +62,26 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     latency_ms INTEGER,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- AP_POLICY s4.7: approvals and rejections, with who, when, which document and the note.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+    org_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('approve', 'reject')),
+    note TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 """
+
+# AP_POLICY s4.2 one person approving twice counts once; s4.6 exactly one payment instruction. Enforced by the
+# database as well as the API, so no code path can break them. Added as indexes so existing files get them too.
+UNIQUE_INDEXES = [
+    ("approvals_one_per_user", "approvals (invoice_id, user_id)"),
+    ("payments_one_per_invoice", "payments (invoice_id)"),
+]
+
+log = logging.getLogger("ledgerline.db")
 
 
 # Columns added after v0.3. CREATE TABLE IF NOT EXISTS won't add them to an existing database file.
@@ -71,13 +91,22 @@ MIGRATIONS = [
 
 
 def connect(path: str) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, check_same_thread=False)
+    # timeout: concurrent approvals wait for the write lock instead of failing with "database is locked".
+    conn = sqlite3.connect(path, check_same_thread=False, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     for table, column, decl in MIGRATIONS:
         existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    for name, target in UNIQUE_INDEXES:
+        try:
+            conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {target}")
+        except sqlite3.IntegrityError:
+            # An existing database already holds duplicates (for example double payments made by v0.3). Don't
+            # delete payment records silently: report them. The API's own checks still prevent new ones.
+            log.error("cannot add unique index %s: %s already contains duplicate rows; reconcile them",
+                      name, target)
     conn.commit()
     return conn
 

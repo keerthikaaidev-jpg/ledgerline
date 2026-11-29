@@ -1,0 +1,2 @@
+Full suite after B2:
+236 passed in 12.52s

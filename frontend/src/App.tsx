@@ -1,13 +1,18 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   approveInvoice,
   getInvoice,
+  getMe,
   listInvoices,
   rejectInvoice,
   uploadInvoice,
   type Invoice,
   type InvoiceSummary,
+  type Me,
 } from "./api";
+
+const QUEUE_REFRESH_MS = 5000;
+const DECIDABLE = new Set(["ready_for_approval", "needs_review"]);
 
 function money(value: number | null | undefined, currency: string | null) {
   if (value === null || value === undefined) return "–";
@@ -22,18 +27,70 @@ export default function App() {
   const [selected, setSelected] = useState<Invoice | null>(null);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
+  const [me, setMe] = useState<Me | null>(null);
+  // A decision is in flight: buttons are disabled. The ref blocks a second click before React re-renders.
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
-  // Keep the queue fresh while documents are being processed.
-  useEffect(() => {
-    setInterval(() => {
-      listInvoices().then(setInvoices);
-    }, 500);
+  const refreshQueue = useCallback(async () => {
+    try {
+      setInvoices(await listInvoices());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
   }, []);
 
+  useEffect(() => {
+    getMe()
+      .then(setMe)
+      .catch((error) => setMessage(`Not signed in: ${error instanceof Error ? error.message : error}`));
+  }, []);
+
+  // Keep the queue fresh. One timer, cleared on unmount (was a 500 ms interval that was never cleared,
+  // so each remount added another and the API was flooded; that is why Approve felt slow).
+  useEffect(() => {
+    let inFlight = false;
+    const tick = async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      await refreshQueue();
+      inFlight = false;
+    };
+    void tick();
+    const timer = window.setInterval(tick, QUEUE_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [refreshQueue]);
+
   async function open(id: number) {
-    setSelected(await getInvoice(id));
-    setNote("");
-    setMessage("");
+    try {
+      setSelected(await getInvoice(id));
+      setNote("");
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  // Runs one decision at a time. The server is the real guard (one payment, distinct approvers); this
+  // just stops the browser sending duplicates and shows the server's reason when it refuses.
+  async function runDecision(action: (id: number) => Promise<string>) {
+    if (!selected || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      setMessage(await action(selected.id));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      try {
+        setSelected(await getInvoice(selected.id));
+      } catch {
+        // keep the current view; the queue refresh will catch up
+      }
+      void refreshQueue();
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
   async function onUpload(event: ChangeEvent<HTMLInputElement>) {
@@ -49,25 +106,34 @@ export default function App() {
     event.target.value = "";
   }
 
-  async function approve() {
-    if (!selected) return;
-    const result = await approveInvoice(selected.id, note);
-    setMessage(`Approval recorded (${result.approvals} of ${result.required_approvals})`);
-    setSelected(await getInvoice(selected.id));
-  }
+  const approve = () =>
+    runDecision(async (id) => {
+      const result = await approveInvoice(id, note);
+      if (result.status === "approved") {
+        return result.payment_created ? "Approved. Payment instruction created." : "Already approved.";
+      }
+      return `Approval recorded (${result.approvals} of ${result.required_approvals})`;
+    });
 
-  async function reject() {
-    if (!selected) return;
-    await rejectInvoice(selected.id, note);
-    setMessage("Document rejected");
-    setSelected(await getInvoice(selected.id));
-  }
+  const reject = () =>
+    runDecision(async (id) => {
+      await rejectInvoice(id, note);
+      return "Document rejected";
+    });
+
+  const canDecide = me?.role === "approver" && !!selected && DECIDABLE.has(selected.status);
+  const noteRequired = !!selected?.needs_review && !note.trim();
 
   return (
     <div className="app">
       <header className="topbar">
         <h1>Ledgerline</h1>
         <span className="org">Meridian Precision Components</span>
+        {me && (
+          <span className="org">
+            {me.name} · {me.role}
+          </span>
+        )}
         <label className="upload">
           Upload document
           <input type="file" accept=".txt,.eml,.json" onChange={onUpload} />
@@ -193,13 +259,21 @@ export default function App() {
               <div className="decision">
                 <textarea placeholder="Note for the audit log" value={note} onChange={(e) => setNote(e.target.value)} />
                 <div className="actions">
-                  <button onClick={approve}>Approve</button>
-                  <button className="secondary" onClick={reject}>
+                  <button
+                    onClick={approve}
+                    disabled={!canDecide || busy || noteRequired}
+                    title={noteRequired ? "Add a note: this document needed review" : undefined}
+                  >
+                    {busy ? "Working…" : "Approve"}
+                  </button>
+                  <button className="secondary" onClick={reject} disabled={!canDecide || busy}>
                     Reject
                   </button>
                 </div>
                 <p className="hint">
-                  Status: {label(selected.status)}. Approvals required: {selected.required_approvals}.
+                  Status: {label(selected.status)}. Approvals required: {Math.max(selected.required_approvals, 1)}.
+                  {canDecide && noteRequired && " A note is required to approve a document that needed review."}
+                  {me && me.role !== "approver" && " Only approvers can approve or reject."}
                 </p>
               </div>
             </>

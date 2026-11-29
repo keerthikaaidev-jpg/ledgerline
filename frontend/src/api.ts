@@ -1,5 +1,13 @@
-export const ORG_ID = "meridian";
-export const CURRENT_USER = "kavya.iyer";
+// The API identifies the user (and their org) from this token; the browser never claims a user ID or org.
+// Development default: a token from backend/users.dev.json. Set VITE_LEDGERLINE_TOKEN to use another.
+const TOKEN: string = import.meta.env.VITE_LEDGERLINE_TOKEN ?? "dev-kavya";
+
+export type Me = {
+  user_id: string;
+  name: string;
+  role: "approver" | "clerk";
+  org_id: string;
+};
 
 export type InvoiceSummary = {
   id: number;
@@ -43,35 +51,56 @@ export type DecisionResult = {
   status: string;
   approvals?: number;
   required_approvals?: number;
+  payment_created?: boolean;
 };
 
-const orgHeaders = { "X-Org-Id": ORG_ID };
+const authHeaders = { Authorization: `Bearer ${TOKEN}` };
 
-export async function listInvoices(): Promise<InvoiceSummary[]> {
-  const response = await fetch("/api/invoices", { headers: orgHeaders });
-  return response.json();
+/** The server's explanation (FastAPI `detail`) when it refuses a request, e.g. 409 "Duplicate invoices…". */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
-export async function getInvoice(id: number): Promise<Invoice> {
-  const response = await fetch(`/api/invoices/${id}`);
-  return response.json();
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, { ...init, headers: { ...authHeaders, ...(init.headers ?? {}) } });
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+    } catch {
+      // not JSON: keep the status text
+    }
+    throw new ApiError(response.status, detail);
+  }
+  return response.json() as Promise<T>;
 }
+
+export const getMe = () => request<Me>("/api/me");
+export const listInvoices = () => request<InvoiceSummary[]>("/api/invoices");
+export const getInvoice = (id: number) => request<Invoice>(`/api/invoices/${id}`);
 
 export async function uploadInvoice(file: File): Promise<Invoice> {
   const body = new FormData();
   body.append("file", file);
-  const response = await fetch("/api/invoices", { method: "POST", headers: orgHeaders, body });
-  if (!response.ok) throw new Error(`Couldn't process ${file.name} (HTTP ${response.status})`);
-  return response.json();
+  try {
+    return await request<Invoice>("/api/invoices", { method: "POST", body });
+  } catch (error) {
+    throw new Error(`Couldn't process ${file.name}: ${error instanceof Error ? error.message : error}`);
+  }
 }
 
-async function decide(id: number, action: "approve" | "reject", note: string): Promise<DecisionResult> {
-  const response = await fetch(`/api/invoices/${id}/${action}`, {
+function decide(id: number, action: "approve" | "reject", note: string): Promise<DecisionResult> {
+  return request<DecisionResult>(`/api/invoices/${id}/${action}`, {
     method: "POST",
-    headers: { ...orgHeaders, "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: CURRENT_USER, note }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ note }),
   });
-  return response.json();
 }
 
 export const approveInvoice = (id: number, note: string) => decide(id, "approve", note);

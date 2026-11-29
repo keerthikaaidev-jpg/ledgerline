@@ -1,0 +1,8 @@
+{
+  "_comment": "DEVELOPMENT ONLY. Fictional users with well-known tokens for running the UI locally. In production set LEDGERLINE_USERS_FILE to a file outside the repository with long random tokens. role: 'approver' may approve and reject; 'clerk' may upload and view.",
+  "users": [
+    {"token": "dev-kavya", "user_id": "kavya.iyer", "name": "Kavya Iyer (AP Lead)", "role": "approver", "org_id": "meridian"},
+    {"token": "dev-sunil", "user_id": "sunil.joshi", "name": "Sunil Joshi (Finance Controller)", "role": "approver", "org_id": "meridian"},
+    {"token": "dev-clerk", "user_id": "ap.clerk1", "name": "AP Clerk 1", "role": "clerk", "org_id": "meridian"}
+  ]
+}
