@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from dataclasses import asdict
 
@@ -12,6 +13,8 @@ from .models import Invoice, LineItem
 from .parsing import parse_amount, parse_date
 from .reference import ReferenceData
 from .validation import run_checks
+
+log = logging.getLogger("ledgerline.pipeline")
 
 HIGH_VALUE_THRESHOLD = 500000  # invoices above this need two approvals
 
@@ -64,6 +67,15 @@ def process_document(
     review_reasons = list(data.get("review_reasons") or [])
     required_approvals = 2 if (inv.total or 0) > HIGH_VALUE_THRESHOLD else 1
     status = "needs_review" if needs_review else "ready_for_approval"
+
+    # Diagnostic logging only (Issue 1): shows who decided the route. Behaviour is unchanged.
+    log.info("[%s] code checks (warnings only) = %s", document_id, warnings)
+    log.info("[%s] model decision = requires_review=%s reasons=%s", document_id, needs_review, review_reasons)
+    log.info("[%s] FINAL status = %s  (decided by: model)", document_id, status)
+    ignored = sorted(set(warnings) - set(review_reasons))
+    if status == "ready_for_approval" and ignored:
+        log.warning("[%s] ROUTING CONFLICT: code checks found %s but the model said no review -> routed READY",
+                    document_id, ignored)
 
     cur = conn.execute(
         """INSERT INTO invoices (org_id, document_id, filename, raw_text, document_type, supplier_name,

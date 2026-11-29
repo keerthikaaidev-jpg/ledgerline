@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from .config import get_settings
 from .llm import LLMResponse, get_client
 from .reference import ReferenceData
+
+log = logging.getLogger("ledgerline.extraction")
 
 FIELDS = [
     "document_type", "supplier_name", "supplier_gstin", "invoice_number", "invoice_date", "currency",
@@ -71,6 +74,16 @@ def extract(document_text: str, ref: ReferenceData) -> tuple[dict, list[LLMRespo
     client = get_client()
     first = client.complete(SYSTEM_PROMPT, build_extraction_prompt(document_text, ref))
     data = json.loads(first.text)
+    log.info("pass 1 (extract) model=%s requires_review=%s review_reasons=%s",
+             first.model, data.get("requires_review"), data.get("review_reasons"))
     second = client.complete(SYSTEM_PROMPT, build_verification_prompt(document_text, data, ref))
-    data = json.loads(second.text)
-    return data, [first, second]
+    verified = json.loads(second.text)
+    log.info("pass 2 (verify)  model=%s requires_review=%s review_reasons=%s",
+             second.model, verified.get("requires_review"), verified.get("review_reasons"))
+    if (bool(data.get("requires_review")), data.get("review_reasons")) != (
+        bool(verified.get("requires_review")), verified.get("review_reasons")
+    ):
+        log.warning("pass 2 CHANGED the routing decision: %s %s -> %s %s",
+                    data.get("requires_review"), data.get("review_reasons"),
+                    verified.get("requires_review"), verified.get("review_reasons"))
+    return verified, [first, second]

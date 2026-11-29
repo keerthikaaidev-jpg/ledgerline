@@ -13,6 +13,16 @@ load_dotenv(REPO_ROOT / ".env")
 USD_TO_INR = 88.0  # finance's planning rate
 
 
+def setup_logging() -> None:
+    """LEDGERLINE_LOG_LEVEL=INFO shows every routing step; the default WARNING shows only conflicts."""
+    import logging
+
+    logging.basicConfig(
+        level=os.getenv("LEDGERLINE_LOG_LEVEL", "WARNING").upper(),
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    )
+
+
 @dataclass(frozen=True)
 class Settings:
     llm_provider: str

@@ -6,9 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import db
-from .config import USD_TO_INR, get_settings
+from .config import USD_TO_INR, get_settings, setup_logging
 from .pipeline import process_document
 from .reference import load_reference
+
+setup_logging()
 
 app = FastAPI(title="Ledgerline API", version="0.3.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])

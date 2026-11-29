@@ -14,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from . import db
+from .config import setup_logging
 from .pipeline import process_document
 from .reference import load_reference
 
@@ -55,6 +56,7 @@ def predict(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
+    setup_logging()
     parser = argparse.ArgumentParser(prog="ledgerline")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("predict", help="process a folder of documents and write predictions.jsonl")
