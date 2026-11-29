@@ -1,0 +1,2 @@
+after B5 connect: total_paise column added: True | payments.amount_paise: True
+old row via contract (REAL fallback): 23458.00 -0.40

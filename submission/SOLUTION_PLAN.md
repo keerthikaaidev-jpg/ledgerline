@@ -11,7 +11,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 | B2 ✅ | Approvals and payments | 2, 21, 22, 19, 20, 24 |
 | B3 ✅ | Identity and duplicates | 3, 4, 10, 6 |
 | B4 ✅ | Remaining policy rules | 11, 12 |
-| B5 | Parsing, money, never losing a document | 7, 15, 25 |
+| B5 ✅ | Parsing, money, never losing a document | 7, 15, 25 |
 | B6 | Data protection and cost | 5, 16, 17, 28 |
 | B7 | Hardening, eval and tests | 13, 27, 18, 29 |
 
@@ -99,7 +99,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B5: Parsing, money, and never losing a document
+## B5: Parsing, money, and never losing a document ✅ done (see `ai-logs/B5_REPORT.md`)
 
 **Issues:** 6 (dates month first) · 7 (amount formats crash) · 15 (float money) · 25 (email date vs invoice date) · 8 (batch skips failures)
 

@@ -1,0 +1,2 @@
+Full suite after B5:
+398 passed in 38.56s

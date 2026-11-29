@@ -90,6 +90,9 @@ MIGRATIONS = [
     ("invoices", "supplier_key", "TEXT"),         # B3: AP_POLICY s3 duplicate key (supplier key,
     ("invoices", "invoice_number_norm", "TEXT"),  #     normalized invoice number, FY)
     ("invoices", "fiscal_year", "TEXT"),
+    # B5: exact money as integer paise (ARCHITECTURE.md). The REAL columns remain as a display copy.
+    *[("invoices", f"{name}_paise", "INTEGER") for name in ("subtotal", "cgst", "sgst", "igst", "round_off", "total")],
+    ("payments", "amount_paise", "INTEGER"),
 ]
 
 

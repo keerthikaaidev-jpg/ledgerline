@@ -1,0 +1,33 @@
+== B4 commit (2b14705) parse_amount
+'1,23,456.00'          -> 123456.0
+'₹ 2,480.00'           -> 2480.0
+'Rs. 1,200.00'         -> ERROR ValueError
+'Rs 14800.00'          -> ERROR ValueError
+'INR 2,480.00'         -> 2480.0
+'34,220/-'             -> ERROR ValueError
+'Rs. 34,220/-'         -> ERROR ValueError
+'₹1.2 lakh'            -> ERROR ValueError
+'2 crore'              -> ERROR ValueError
+'$1,298.00'            -> ERROR ValueError
+'USD 1,298.00'         -> ERROR ValueError
+'-0.40'                -> -0.4
+'(0.40)'               -> ERROR ValueError
+1789.2                 -> 1789.2
+'approx. 23k'          -> ERROR ValueError
+
+== after B5 parse_money
+'1,23,456.00'          -> Decimal('123456.00')
+'₹ 2,480.00'           -> Decimal('2480.00')
+'Rs. 1,200.00'         -> Decimal('1200.00')
+'Rs 14800.00'          -> Decimal('14800.00')
+'INR 2,480.00'         -> Decimal('2480.00')
+'34,220/-'             -> Decimal('34220')
+'Rs. 34,220/-'         -> Decimal('34220')
+'₹1.2 lakh'            -> Decimal('120000.0')
+'2 crore'              -> Decimal('20000000')
+'$1,298.00'            -> Decimal('1298.00')
+'USD 1,298.00'         -> Decimal('1298.00')
+'-0.40'                -> Decimal('-0.40')
+'(0.40)'               -> Decimal('-0.40')
+1789.2                 -> Decimal('1789.2')
+'approx. 23k'          -> ERROR ValueError

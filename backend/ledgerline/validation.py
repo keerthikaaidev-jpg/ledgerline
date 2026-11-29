@@ -27,7 +27,7 @@ from .reference import ReferenceData
 GSTIN_PATTERN = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
 GSTIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 BUYER_STATE_CODE = "27"  # Maharashtra. A string: GSTIN prefixes are compared as text.
-TOTALS_TOLERANCE = 1.00  # AP_POLICY s3: a difference of exactly Rs 1.00 is within tolerance
+TOTALS_TOLERANCE = Decimal("1.00")  # AP_POLICY s3: a difference of exactly Rs 1.00 is within tolerance
 VENDOR_NEW_DAYS = 90  # AP_POLICY s3 vendor_new: onboarded fewer than 90 days before the document date
 TWO_APPROVAL_TOTAL = Decimal("500000.00")  # AP_POLICY s4.1: Rs 5,00,000.00 or more needs two approvals
 
@@ -131,9 +131,8 @@ def check_totals(inv: Invoice) -> list[str]:
     """(sum of line amounts + CGST + SGST + IGST + round-off) vs stated total, within Rs 1.00."""
     if inv.total is None:
         return []
-    computed = sum(item.amount for item in inv.line_items) + inv.cgst + inv.sgst + inv.igst + inv.round_off
-    # round() absorbs binary-float noise until amounts move to Decimal (batch B5).
-    return [] if round(abs(computed - inv.total), 2) <= TOTALS_TOLERANCE else ["totals_mismatch"]
+    computed = sum((item.amount for item in inv.line_items), Decimal(0)) + inv.cgst + inv.sgst + inv.igst + inv.round_off
+    return [] if abs(computed - inv.total) <= TOTALS_TOLERANCE else ["totals_mismatch"]  # exact Decimal
 
 
 def duplicate_key(inv: Invoice) -> tuple[str, str, str | None] | None:
@@ -302,12 +301,14 @@ def _amounts_in(text: str) -> set[Decimal]:
     return found
 
 
-def _date_in(d: date, text: str) -> bool:
+def _date_in(d: date, text: str, month_first: bool = False) -> bool:
+    """Is this date printed in the document, in the vendor's own order? AP_POLICY s1: Indian vendors print day
+    first, US vendors month first. So a model that reads 03/04/2026 as 4 March fails here (B5, issue 25)."""
     lowered = text.lower()
     y, yy = str(d.year), f"{d.year % 100:02d}"
     numeric = set()
-    # Day-first and month-first are both accepted here: grounding asks "is it printed?", parsing decides which.
-    for a, b in ((d.day, d.month), (d.month, d.day)):
+    first, second = (d.month, d.day) if month_first else (d.day, d.month)
+    for a, b in ((first, second),):
         for sep in "/-.":
             for year in (y, yy):
                 numeric.add(rf"(?<!\d)0?{a}\s*{re.escape(sep)}\s*0?{b}\s*{re.escape(sep)}\s*{year}(?!\d)")
@@ -349,9 +350,10 @@ def document_body(raw_text: str) -> str:
     return text
 
 
-def grounding_failures(data: dict, inv: Invoice, raw_text: str) -> list[str]:
+def grounding_failures(data: dict, inv: Invoice, raw_text: str, month_first: bool = False) -> list[str]:
     """Routing-relevant fields whose value does not appear in the document. Empty values are not checked:
-    missing ones are caught by the rules themselves (gstin_invalid) or by the output check."""
+    missing ones are caught by the rules themselves (gstin_invalid) or by the output check.
+    month_first: the vendor prints dates month first (US vendors)."""
     text = unicodedata.normalize("NFKC", document_body(raw_text))
     squashed = _alnum_upper(text)
     failures = []
@@ -359,7 +361,7 @@ def grounding_failures(data: dict, inv: Invoice, raw_text: str) -> list[str]:
         value = data.get(field)
         if value and _alnum_upper(str(value)) not in squashed:
             failures.append(field)
-    if inv.invoice_date and not _date_in(inv.invoice_date, text):
+    if inv.invoice_date and not _date_in(inv.invoice_date, text, month_first):
         failures.append("invoice_date")
     if inv.total is not None:
         try:

@@ -11,7 +11,7 @@ import pytest
 from ledgerline.config import get_settings
 from ledgerline.llm.fake import FakeClient
 from ledgerline.models import Invoice
-from ledgerline.pipeline import normalize, process_document
+from ledgerline.pipeline import normalize, process_document, vendor_prints_month_first
 from ledgerline.validation import grounding_failures
 
 DATA = get_settings().data_dir
@@ -47,9 +47,10 @@ def run(conn, ref, script, document_id, **overrides):
 # ---- correct extractions are grounded: no false processing_error on any dev document ----------------
 
 @pytest.mark.parametrize("document_id", sorted(LABELS))
-def test_every_dev_label_is_grounded_in_its_document(document_id):
+def test_every_dev_label_is_grounded_in_its_document(ref, document_id):
     data = expected(document_id)
-    assert grounding_failures(data, normalize(data), doc_text(document_id)) == []
+    month_first = vendor_prints_month_first(ref, data)  # dev_014 (CloudNimbus, US) prints 04/03/2026
+    assert grounding_failures(data, normalize(data, month_first), doc_text(document_id), month_first) == []
 
 
 # ---- a value the document doesn't contain sends it to review ----------------------------------------

@@ -21,11 +21,12 @@ export type InvoiceSummary = {
   needs_review: number | boolean;
 };
 
+// Exact strings, as in OUTPUT_CONTRACT: quantity "12", unit_price "1450.00", amount "17400.00".
 export type LineItem = {
   description: string;
-  quantity: number | null;
-  unit_price: number | null;
-  amount: number;
+  quantity: string | null;
+  unit_price: string | null;
+  amount: string;
 };
 
 export type Invoice = InvoiceSummary & {

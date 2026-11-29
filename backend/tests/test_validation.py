@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from ledgerline.models import Invoice, LineItem
 from ledgerline.validation import check_duplicate, check_tax_type, check_totals, is_valid_gstin
@@ -25,9 +26,13 @@ def make_invoice(**overrides) -> Invoice:
         ifsc=None,
         po_number=None,
         notes=None,
-        line_items=[LineItem("Widget", 1.0, 100.0, 100.0)],
+        line_items=[LineItem("Widget", Decimal(1), Decimal("100.00"), Decimal("100.00"))],
     )
     fields.update(overrides)
+    # Money is Decimal (B5). The tests write amounts as numbers for readability; convert them exactly.
+    for name in ("subtotal", "cgst", "sgst", "igst", "round_off", "total"):
+        if isinstance(fields[name], float):
+            fields[name] = Decimal(str(fields[name]))
     return Invoice(**fields)
 
 

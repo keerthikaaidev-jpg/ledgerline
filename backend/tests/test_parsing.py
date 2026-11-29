@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from ledgerline.parsing import parse_amount, parse_date
 
@@ -12,7 +13,8 @@ def test_parse_amount_rupee_symbol():
 
 
 def test_parse_amount_passes_numbers_through():
-    assert parse_amount(1789.2) == 1789.2
+    # B5: the exact decimal 1789.2, not the binary float 1789.2000000000000454...
+    assert parse_amount(1789.2) == Decimal("1789.2")
 
 
 def test_parse_amount_empty_is_none():

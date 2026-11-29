@@ -14,10 +14,14 @@ import {
 const QUEUE_REFRESH_MS = 5000;
 const DECIDABLE = new Set(["ready_for_approval", "needs_review"]);
 
-function money(value: number | null | undefined, currency: string | null) {
-  if (value === null || value === undefined) return "–";
+// Line items arrive as exact strings ("17400.00"); header totals as numbers. Formatting is display only:
+// the server keeps exact paise.
+function money(value: number | string | null | undefined, currency: string | null) {
+  if (value === null || value === undefined || value === "") return "–";
+  const amount = typeof value === "string" ? Number(value) : value;
+  if (Number.isNaN(amount)) return String(value);
   const symbol = currency === "USD" ? "$" : "₹";
-  return symbol + value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return symbol + amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 const label = (status: string) => status.replace(/_/g, " ");

@@ -11,10 +11,12 @@ import argparse
 import json
 import sys
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 from . import db
 from .config import setup_logging
+from .parsing import from_paise, money_str
 from .pipeline import process_document
 from .reference import load_reference
 
@@ -24,10 +26,18 @@ TEXT_FIELDS = ["document_type", "supplier_name", "supplier_gstin", "invoice_numb
                "bank_account", "ifsc", "po_number"]
 
 
+def _money(invoice: dict, field: str) -> str | None:
+    """Two-place string from the exact paise column; the REAL copy only for rows stored before B5."""
+    paise = invoice.get(f"{field}_paise")
+    if paise is not None:
+        return money_str(from_paise(paise))
+    return None if invoice[field] is None else money_str(Decimal(str(invoice[field])))
+
+
 def to_contract(invoice: dict) -> dict:
     out = {"document_id": invoice["document_id"]}
     out.update({f: invoice[f] for f in TEXT_FIELDS})
-    out.update({f: None if invoice[f] is None else f"{invoice[f]:.2f}" for f in MONEY_FIELDS})
+    out.update({f: _money(invoice, f) for f in MONEY_FIELDS})
     out["line_items"] = invoice["line_items"]
     out["needs_review"] = invoice["needs_review"]
     out["review_reasons"] = invoice["review_reasons"]

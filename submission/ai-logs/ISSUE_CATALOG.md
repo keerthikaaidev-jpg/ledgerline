@@ -9,8 +9,8 @@
 | B2 | Approvals and payments | ✅ | [B2_REPORT](B2_REPORT.md) |
 | B3 | Identity and duplicates | ✅ | [B3_REPORT](B3_REPORT.md) |
 | B4 | Remaining policy rules | ✅ | [B4_REPORT](B4_REPORT.md) |
-| B5 | Parsing and money | ⏳ next | |
-| B6 | Data protection and cost | ⏳ | |
+| B5 | Parsing and money | ✅ | [B5_REPORT](B5_REPORT.md) |
+| B6 | Data protection and cost | ⏳ next | |
 | B7 | Hardening and eval | ⏳ | |
 
 ---
@@ -54,13 +54,13 @@
 | 11 | 🔴 | `credit_note`, `foreign_currency`, `vendor_new` not in code | credit note read from the document; non-INR; onboarded < 90 days |
 | 12 | 🔴 | Required approvals wrong (`>` 5 lakh; foreign and credit note ignored) | credit note 0; foreign or ≥ ₹5,00,000 → 2; else 1 |
 
-## B5 · Parsing and money ⏳
+## B5 · Parsing and money ✅
 
-| # | Sev | Issue | Planned fix |
+| # | Sev | Issue | Fix |
 |---|---|---|---|
-| 7 | 🔴 | `Rs.`, `/-`, `lakh` crash the amount parser | strict `Decimal` parser |
-| 15 | 🟠 | Money is float everywhere | integer paise / `Decimal` |
-| 25 | 🟢 | Email send date vs invoice date | finish: cross-check the parsed date (◐ started in B1) |
+| 7 | 🔴 | `Rs.`, `/-`, `lakh` crash the amount parser | strict `Decimal` parser for every policy form |
+| 15 | 🟠 | Money is float everywhere | `Decimal` in checks; integer paise stored; exact contract strings |
+| 25 | 🟢 | Email send date vs invoice date | headers excluded (B1) + date must match the vendor's day/month order |
 
 ## B6 · Data protection and cost ⏳
 

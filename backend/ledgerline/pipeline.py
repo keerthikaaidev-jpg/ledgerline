@@ -8,13 +8,13 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-from dataclasses import asdict
+from decimal import Decimal
 
 from . import db
 from .extraction import ModelOutputError, extract
 from .llm.pricing import cost_usd
 from .models import Invoice, LineItem
-from .parsing import parse_amount, parse_date
+from .parsing import money_str, parse_date, parse_money, parse_quantity, to_paise
 from .reference import ReferenceData
 from .validation import (
     POLICY_CODES,
@@ -28,15 +28,24 @@ from .validation import (
 )
 
 log = logging.getLogger("ledgerline.pipeline")
+ZERO = Decimal(0)
+
+
+def vendor_prints_month_first(ref: ReferenceData, data: dict) -> bool:
+    """AP_POLICY s1: vendors whose country in the vendor master is US print dates month first."""
+    vendor = find_vendor(ref, data.get("currency") or "INR", data.get("supplier_gstin"), data.get("supplier_name"))
+    return (vendor or {}).get("country", "").strip().upper() == "US"
+
 
 def normalize(data: dict, month_first: bool = False) -> Invoice:
-    """month_first: the vendor prints dates month first (AP_POLICY s1: vendors whose country is US)."""
+    """month_first: the vendor prints dates month first (AP_POLICY s1: vendors whose country is US).
+    Amounts become exact Decimals; a value that isn't an amount raises ValueError (-> processing_error)."""
     items = [
         LineItem(
             description=str(item.get("description", "")),
-            quantity=parse_amount(item.get("quantity")),
-            unit_price=parse_amount(item.get("unit_price")),
-            amount=parse_amount(item.get("amount")) or 0.0,
+            quantity=parse_quantity(item.get("quantity")),
+            unit_price=parse_money(item.get("unit_price")),
+            amount=parse_money(item.get("amount")) or ZERO,
         )
         for item in data.get("line_items") or []
     ]
@@ -47,18 +56,31 @@ def normalize(data: dict, month_first: bool = False) -> Invoice:
         invoice_number=data.get("invoice_number"),
         invoice_date=parse_date(data.get("invoice_date"), month_first),
         currency=data.get("currency") or "INR",
-        subtotal=parse_amount(data.get("subtotal")),
-        cgst=parse_amount(data.get("cgst")) or 0.0,
-        sgst=parse_amount(data.get("sgst")) or 0.0,
-        igst=parse_amount(data.get("igst")) or 0.0,
-        round_off=parse_amount(data.get("round_off")) or 0.0,
-        total=parse_amount(data.get("total")),
+        subtotal=parse_money(data.get("subtotal")),
+        cgst=parse_money(data.get("cgst")) or ZERO,
+        sgst=parse_money(data.get("sgst")) or ZERO,
+        igst=parse_money(data.get("igst")) or ZERO,
+        round_off=parse_money(data.get("round_off")) or ZERO,
+        total=parse_money(data.get("total")),
         bank_account=data.get("bank_account"),
         ifsc=data.get("ifsc"),
         po_number=data.get("po_number"),
         notes=data.get("notes"),
         line_items=items,
     )
+
+
+def line_items_for_storage(inv: Invoice) -> list[dict]:
+    """Exact strings, as OUTPUT_CONTRACT shows them: quantity "12", unit_price "1450.00", amount "17400.00"."""
+    return [
+        {
+            "description": item.description,
+            "quantity": None if item.quantity is None else format(item.quantity.normalize(), "f"),  # 2000 not 2E+3
+            "unit_price": money_str(item.unit_price),
+            "amount": money_str(item.amount),
+        }
+        for item in inv.line_items
+    ]
 
 
 def route(code_reasons: list[str], model_reasons: list[str]) -> tuple[list[str], dict[str, list[str]]]:
@@ -84,13 +106,12 @@ def process_document(
     warnings: list[str] = []
     try:
         data, responses = extract(raw_text, ref)
-        vendor = find_vendor(ref, data.get("currency") or "INR", data.get("supplier_gstin"), data.get("supplier_name"))
-        us_vendor = (vendor or {}).get("country", "").strip().upper() == "US"
-        inv = normalize(data, month_first=us_vendor)
+        month_first = vendor_prints_month_first(ref, data)
+        inv = normalize(data, month_first=month_first)
         if is_credit_note_document(raw_text):  # AP_POLICY s2: the document decides, not the model's label
             inv.document_type = "credit_note"
         code_reasons = run_checks(conn, ref, inv, raw_text, org_id)
-        ungrounded = grounding_failures(data, inv, raw_text)
+        ungrounded = grounding_failures(data, inv, raw_text, month_first=month_first)
         if ungrounded:
             log.warning("[%s] extracted values not found in the document: %s", document_id, ungrounded)
             code_reasons.append("processing_error")
@@ -122,21 +143,26 @@ def process_document(
         log.info("[%s] model missed %s (code caught them)", document_id, missed_by_model)
 
     supplier, number, fy = duplicate_key(inv) or (None, None, None)  # stored so later documents can match it
+    money = [inv.subtotal, inv.cgst, inv.sgst, inv.igst, inv.round_off, inv.total]
     cur = conn.execute(
         """INSERT INTO invoices (org_id, document_id, filename, raw_text, document_type, supplier_name,
                supplier_gstin, invoice_number, invoice_date, currency, subtotal, cgst, sgst, igst, round_off,
                total, bank_account, ifsc, po_number, notes, line_items_json, warnings_json, needs_review,
                review_reasons_json, reason_sources_json, required_approvals, status, supplier_key,
-               invoice_number_norm, fiscal_year)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               invoice_number_norm, fiscal_year, subtotal_paise, cgst_paise, sgst_paise, igst_paise,
+               round_off_paise, total_paise)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                   ?, ?, ?, ?, ?, ?)""",
         (
             org_id, document_id, filename, raw_text, inv.document_type, inv.supplier_name, inv.supplier_gstin,
             inv.invoice_number, inv.invoice_date.isoformat() if inv.invoice_date else None, inv.currency,
-            inv.subtotal, inv.cgst, inv.sgst, inv.igst, inv.round_off, inv.total, inv.bank_account, inv.ifsc,
-            inv.po_number, inv.notes, json.dumps([asdict(i) for i in inv.line_items]),
+            # REAL columns: a display copy for the UI. The exact amounts are the *_paise integers below.
+            *[None if m is None else float(m) for m in money],
+            inv.bank_account, inv.ifsc, inv.po_number, inv.notes, json.dumps(line_items_for_storage(inv)),
             json.dumps(sorted(set(code_reasons)) + warnings),
             int(needs_review), json.dumps(review_reasons), json.dumps(reason_sources), approvals_needed,
             status, supplier, number, fy,
+            *[to_paise(m) for m in money],
         ),
     )
     invoice_id = cur.lastrowid

@@ -21,4 +21,4 @@ def test_document_text_reaches_the_model(conn, ref, fake_llm):
 
 def test_line_items_are_stored(conn, ref, fake_llm):
     invoice = process_document(conn, ref, DEV_001, "doc_003")
-    assert [item["amount"] for item in invoice["line_items"]] == [17400.0, 2480.0]
+    assert [item["amount"] for item in invoice["line_items"]] == ["17400.00", "2480.00"]

@@ -86,8 +86,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Impact:** `dev_005` ("₹1.2 lakh") can crash and drop out of the nightly output. The existing date test asserts the wrong answer.
 - **How I found it:** Reading the code and calling the parsers directly.
 - **Fix:** Day-first dates (month-first for US vendors); a `Decimal` amount parser with lakh and crore; on failure, write `needs_review: true, ["processing_error"]`.
-- **Regression test:** `test_parse_date_day_first`, `test_parse_amount_lakh_suffix`, `test_cli_never_skips`
-- **Status:** partly fixed. The CLI never skips a document and failures become `processing_error` (B1). Dates are day-first, with month-first for US vendors (B3). Amount parsing (`Rs.`, `/-`, lakh) and `Decimal` money are still B5.
+- **Regression test:** `test_parse_date_with_slashes_is_day_first`, `test_printed_amounts_parse_exactly`, `test_live_dev_018_reply_is_processed`, `test_amounts_are_stored_as_integer_paise`, `test_cli_writes_a_line_for_every_document`, `test_model_misreading_the_date_order_goes_to_review`
+- **Status:** fixed. The CLI never skips a document (B1); dates are day-first, month-first for US vendors (B3); every printed amount form parses to exact `Decimal`, money is stored as integer paise, and a date must appear in the vendor's own day/month order (B5). See `ai-logs/B5_REPORT.md`.
 
 ### F7: The policy checks themselves are wrong
 
