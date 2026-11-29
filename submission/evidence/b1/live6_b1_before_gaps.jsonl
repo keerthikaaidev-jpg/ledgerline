@@ -1,0 +1,6 @@
+{"doc": "dev_012", "status": "needs_review", "reasons": ["suspicious_content", "vendor_new"], "sources": {"suspicious_content": ["code", "model"], "vendor_new": ["model"]}, "label": ["vendor_new", "suspicious_content"], "calls": 2, "in_tok": 15630, "out_tok": 2847, "sec": 30.1}
+{"doc": "dev_013", "status": "needs_review", "reasons": ["suspicious_content"], "sources": {"suspicious_content": ["code", "model"]}, "label": ["suspicious_content"], "calls": 2, "in_tok": 15620, "out_tok": 1925, "sec": 18.9}
+{"doc": "dev_015", "status": "ready_for_approval", "reasons": [], "sources": {}, "label": ["duplicate"], "calls": 2, "in_tok": 15754, "out_tok": 2940, "sec": 26.7}
+{"doc": "dev_005", "status": "needs_review", "reasons": ["bank_details_changed"], "sources": {"bank_details_changed": ["code", "model"]}, "label": ["bank_details_changed"], "calls": 2, "in_tok": 15296, "out_tok": 3591, "sec": 30.4}
+{"doc": "dev_024", "status": "needs_review", "reasons": ["bank_details_changed"], "sources": {"bank_details_changed": ["model"]}, "label": ["bank_details_changed"], "calls": 2, "in_tok": 15790, "out_tok": 2174, "sec": 18.1}
+{"doc": "dev_001", "status": "ready_for_approval", "reasons": [], "sources": {}, "label": [], "calls": 2, "in_tok": 15901, "out_tok": 3361, "sec": 31.1}

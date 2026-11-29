@@ -64,10 +64,21 @@ CREATE TABLE IF NOT EXISTS llm_calls (
 """
 
 
+# Columns added after v0.3. CREATE TABLE IF NOT EXISTS won't add them to an existing database file.
+MIGRATIONS = [
+    ("invoices", "reason_sources_json", "TEXT"),  # B1: which reasons came from code, which from the model
+]
+
+
 def connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    for table, column, decl in MIGRATIONS:
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    conn.commit()
     return conn
 
 
@@ -78,6 +89,7 @@ def get_invoice(conn: sqlite3.Connection, invoice_id: int) -> dict | None:
     inv = dict(row)
     for col in ("line_items_json", "warnings_json", "review_reasons_json"):
         inv[col.removesuffix("_json")] = json.loads(inv.pop(col) or "[]")
+    inv["reason_sources"] = json.loads(inv.pop("reason_sources_json", None) or "{}")
     inv["needs_review"] = bool(inv["needs_review"])
     usage = conn.execute(
         "SELECT COUNT(*) AS calls, COALESCE(SUM(input_tokens), 0) AS input_tokens, "

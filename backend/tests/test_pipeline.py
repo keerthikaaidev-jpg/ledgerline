@@ -1,8 +1,12 @@
+from ledgerline.config import get_settings
 from ledgerline.pipeline import process_document
+
+# The fake client's canned extraction is dev_001's fields, so its text grounds them.
+DEV_001 = (get_settings().data_dir / "invoices" / "dev" / "dev_001.txt").read_text(encoding="utf-8")
 
 
 def test_process_document_persists_invoice(conn, ref, fake_llm):
-    invoice = process_document(conn, ref, "INVOICE TEXT", "doc_001", filename="doc_001.txt")
+    invoice = process_document(conn, ref, DEV_001, "doc_001", filename="doc_001.txt")
     assert invoice["supplier_name"] == "Sitara Industrial Supplies Pvt. Ltd."
     assert invoice["total"] == 23458.0
     assert invoice["invoice_date"] == "2026-04-25"
@@ -16,5 +20,5 @@ def test_document_text_reaches_the_model(conn, ref, fake_llm):
 
 
 def test_line_items_are_stored(conn, ref, fake_llm):
-    invoice = process_document(conn, ref, "INVOICE TEXT", "doc_003")
+    invoice = process_document(conn, ref, DEV_001, "doc_003")
     assert [item["amount"] for item in invoice["line_items"]] == [17400.0, 2480.0]

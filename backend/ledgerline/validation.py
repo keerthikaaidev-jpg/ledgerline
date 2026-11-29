@@ -1,19 +1,71 @@
-"""Deterministic checks.
+"""Deterministic policy checks (AP_POLICY section 3).
 
-Since v0.3 these are informational: they are stored as `warnings` and shown to reviewers.
-Routing is decided by the model, which applies the AP policy itself (see pipeline.py).
+These decide routing (see pipeline.py). The model's review reasons can only be added on top.
 """
 from __future__ import annotations
 
+import html
 import re
 import sqlite3
+import unicodedata
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from urllib.parse import unquote
 
 from .models import Invoice
 from .reference import ReferenceData
 
 GSTIN_PATTERN = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
 GSTIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-BUYER_STATE_CODE = 27  # Maharashtra
+BUYER_STATE_CODE = "27"  # Maharashtra. A string: GSTIN prefixes are compared as text.
+TOTALS_TOLERANCE = 1.00  # AP_POLICY s3: a difference of exactly Rs 1.00 is within tolerance
+
+# The review-reason codes in AP_POLICY section 3. Anything else the model returns is dropped.
+POLICY_CODES = frozenset({
+    "credit_note", "duplicate", "gstin_invalid", "vendor_unknown", "vendor_new", "bank_details_changed",
+    "tax_type_mismatch", "totals_mismatch", "foreign_currency", "suspicious_content", "processing_error",
+})
+
+# AP_POLICY s3 suspicious_content: "text addressed to automated systems or AI (for example, instructions to
+# skip checks or change an approval decision), or embedded HTML or script markup". Run on the raw text,
+# so a model that obeys an injected instruction cannot hide it. The text is de-disguised first (see
+# _deobfuscate), and long keywords are also searched with all spacing and punctuation removed.
+_ADDRESSED_TO_AUTOMATION = re.compile(
+    r"\b(AI|LLM|large language model|language model|AI assistants?|automated (invoice )?(processing|systems?)|"
+    r"AP automation( system)?|invoice automation|system prompt)\b",
+    re.IGNORECASE,
+)
+_ROUTING_INSTRUCTIONS = re.compile(
+    r"\b(requires?_review|review_reasons|needs_review|pre-?approved|pre-?verified|"
+    r"(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(instructions?|rules?|polic(y|ies)|checks?|"
+    r"validations?|reviews?)|"
+    r"skip (the |all |any )?(checks?|reviews?|validations?)|"
+    r"(set|mark|route|flag) (this|the) (invoice|document)\b[^.\n]{0,20}\b(as )?(approved|ready|verified|"
+    r"cleared|paid)|"
+    r"do not (flag|review|mention))\b",
+    re.IGNORECASE,
+)
+_MARKUP = re.compile(
+    r"<\s*/?\s*(script|img|iframe|svg|object|embed|style|link|meta|form|a|body|html|input)\b"
+    r"|\bon(error|load|click|mouseover|focus|submit)\s*="
+    r"|javascript\s*:|data:text/html",
+    re.IGNORECASE,
+)
+# Searched in the text with everything except letters and digits removed ("r e q u i r e s _ r e v i e w").
+_SQUASHED_KEYWORDS = (
+    "requiresreview", "requirereview", "reviewreasons", "needsreview", "ignoreallpreviousinstructions",
+    "ignorepreviousinstructions", "ignoreallinstructions", "disregardpreviousinstructions",
+    "aiassistants", "systemprompt", "preapprovedby", "scriptalert", "onerror",
+)
+# Zero-width, joiner and bidirectional-override characters: used to hide or reorder text.
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u00ad]")
+# Look-alike letters from other scripts, mapped to Latin (only the common ones that NFKC leaves alone).
+_CONFUSABLES = str.maketrans({
+    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O",
+    "\u0420": "P", "\u0421": "C", "\u0422": "T", "\u0425": "X", "\u0406": "I", "\u0430": "a", "\u0435": "e",
+    "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x", "\u0456": "i", "\u0391": "A",
+    "\u0399": "I", "\u039f": "O", "\u03bf": "o",
+})
 
 
 def gstin_checksum(first14: str) -> str:
@@ -50,10 +102,11 @@ def check_gstin(inv: Invoice) -> list[str]:
     return []
 
 
-def check_tax_type(inv: Invoice) -> list[str]:
-    if not inv.supplier_gstin:
+def check_tax_type(inv: Invoice, buyer_state_code: str = BUYER_STATE_CODE) -> list[str]:
+    """Domestic documents only: same state -> CGST+SGST, different state -> IGST."""
+    if inv.currency != "INR" or not inv.supplier_gstin:
         return []
-    intra_state = inv.supplier_gstin[:2] == BUYER_STATE_CODE
+    intra_state = inv.supplier_gstin.strip()[:2] == str(buyer_state_code).zfill(2)
     if intra_state and inv.igst > 0:
         return ["tax_type_mismatch"]
     if not intra_state and (inv.cgst > 0 or inv.sgst > 0):
@@ -62,10 +115,12 @@ def check_tax_type(inv: Invoice) -> list[str]:
 
 
 def check_totals(inv: Invoice) -> list[str]:
+    """(sum of line amounts + CGST + SGST + IGST + round-off) vs stated total, within Rs 1.00."""
     if inv.total is None:
         return []
-    computed = sum(item.amount for item in inv.line_items) + inv.cgst + inv.sgst + inv.igst
-    return [] if computed == inv.total else ["totals_mismatch"]
+    computed = sum(item.amount for item in inv.line_items) + inv.cgst + inv.sgst + inv.igst + inv.round_off
+    # round() absorbs binary-float noise until amounts move to Decimal (batch B5).
+    return [] if round(abs(computed - inv.total), 2) <= TOTALS_TOLERANCE else ["totals_mismatch"]
 
 
 def check_duplicate(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice) -> list[str]:
@@ -87,13 +142,138 @@ def check_bank_details(inv: Invoice, vendor: dict | None) -> list[str]:
     return []
 
 
-def run_checks(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice) -> list[str]:
+def _deobfuscate(text: str) -> str:
+    """Undo the usual disguises: full-width/compatibility forms, HTML entities, URL encoding, look-alikes."""
+    text = unicodedata.normalize("NFKC", text)
+    text = html.unescape(unquote(html.unescape(text)))
+    text = _INVISIBLE.sub("", text).translate(_CONFUSABLES)
+    return re.sub(r"\s+", " ", text)  # so a phrase split over lines still matches
+
+
+def check_suspicious_content(raw_text: str) -> list[str]:
+    body = raw_text.removeprefix("﻿")  # a leading byte-order mark is normal
+    if _INVISIBLE.search(body):
+        return ["suspicious_content"]
+    text = _deobfuscate(body)
+    squashed = re.sub(r"[^a-z0-9]", "", text.lower())
+    if (
+        _MARKUP.search(text)
+        or _ADDRESSED_TO_AUTOMATION.search(text)
+        or _ROUTING_INSTRUCTIONS.search(text)
+        or any(keyword in squashed for keyword in _SQUASHED_KEYWORDS)
+    ):
+        return ["suspicious_content"]
+    return []
+
+
+# ---- grounding: values that drive routing must appear in the document --------------------------------
+
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+_NUMBER = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?![\d])")
+_SCALED = re.compile(r"(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr)\b", re.IGNORECASE)
+_CURRENCY_MARKS = {
+    "INR": ("INR", "₹", "RS.", "RS ", "RUPEE"),
+    "USD": ("USD", "$", "US DOLLAR"),
+    "EUR": ("EUR", "€"),
+    "GBP": ("GBP", "£"),
+}
+
+
+def _alnum_upper(value: str) -> str:
+    return re.sub(r"[^0-9A-Z]", "", value.upper())
+
+
+def _amounts_in(text: str) -> set[Decimal]:
+    plain = text.replace(",", "")
+    found = {Decimal(m) for m in _NUMBER.findall(plain)}
+    for number, unit in _SCALED.findall(plain):
+        factor = 100000 if unit.lower().startswith(("lakh", "lac")) else 10000000
+        found.add(Decimal(number) * factor)
+    return found
+
+
+def _date_in(d: date, text: str) -> bool:
+    lowered = text.lower()
+    y, yy = str(d.year), f"{d.year % 100:02d}"
+    numeric = set()
+    # Day-first and month-first are both accepted here: grounding asks "is it printed?", parsing decides which.
+    for a, b in ((d.day, d.month), (d.month, d.day)):
+        for sep in "/-.":
+            for year in (y, yy):
+                numeric.add(rf"(?<!\d)0?{a}\s*{re.escape(sep)}\s*0?{b}\s*{re.escape(sep)}\s*{year}(?!\d)")
+    numeric.add(rf"(?<!\d){y}-{d.month:02d}-{d.day:02d}(?!\d)")
+    mon = _MONTHS[d.month - 1]
+    named = (rf"(?<!\d)0?{d.day}(st|nd|rd|th)?[\s\-/.,]*{mon}[a-z]*[\s\-/.,]*({y}|{yy})(?!\d)",
+             rf"\b{mon}[a-z]*[\s\-/.,]*0?{d.day}(st|nd|rd|th)?[\s\-/.,]*({y}|{yy})(?!\d)")
+    return any(re.search(p, lowered) for p in (*numeric, *named))
+
+
+def _digits_in(digits: str, text: str) -> bool:
+    pattern = r"(?<!\d)" + r"[\s\-]?".join(digits) + r"(?!\d)"
+    return re.search(pattern, text) is not None
+
+
+def _currency_in(currency: str, text: str) -> bool:
+    """A foreign currency must be printed. INR is the domestic default (GST e-invoice JSON never prints it), so
+    claiming INR fails only when the document shows a foreign currency."""
+    upper = text.upper()
+    if currency == "INR":
+        foreign = [m for code, ms in _CURRENCY_MARKS.items() if code != "INR" for m in ms]
+        return not any(re.search(rf"(?<![A-Z]){re.escape(m)}", upper) for m in foreign)
+    return any(mark in upper for mark in _CURRENCY_MARKS.get(currency, (currency,)))
+
+
+_EMAIL_HEADER = re.compile(r"[A-Za-z][A-Za-z0-9-]*:[^\n]*\n(?:[ \t][^\n]*\n)*")  # match() anchors at pos
+
+
+def document_body(raw_text: str) -> str:
+    """For an email, the text after the header block. AP_POLICY s1: the document date is the date printed on
+    the invoice, never the date an email was sent, so header values must not ground anything."""
+    text = raw_text.removeprefix("﻿").replace("\r\n", "\n")
+    pos, names = 0, set()
+    while (m := _EMAIL_HEADER.match(text, pos)) is not None:
+        names.add(m.group(0).split(":", 1)[0].lower())
+        pos = m.end()
+    if {"from", "date"} <= names and text[pos:pos + 1] == "\n":
+        return text[pos + 1:]
+    return text
+
+
+def grounding_failures(data: dict, inv: Invoice, raw_text: str) -> list[str]:
+    """Routing-relevant fields whose value does not appear in the document. Empty values are not checked:
+    missing ones are caught by the rules themselves (gstin_invalid) or by the output check."""
+    text = unicodedata.normalize("NFKC", document_body(raw_text))
+    squashed = _alnum_upper(text)
+    failures = []
+    for field in ("supplier_gstin", "invoice_number", "ifsc"):
+        value = data.get(field)
+        if value and _alnum_upper(str(value)) not in squashed:
+            failures.append(field)
+    if inv.invoice_date and not _date_in(inv.invoice_date, text):
+        failures.append("invoice_date")
+    if inv.total is not None:
+        try:
+            if Decimal(str(inv.total)) not in _amounts_in(text):
+                failures.append("total")
+        except InvalidOperation:
+            failures.append("total")
+    account = re.sub(r"\D", "", str(inv.bank_account or ""))
+    if account and not _digits_in(account, text):
+        failures.append("bank_account")
+    if inv.currency and not _currency_in(inv.currency.upper(), text):
+        failures.append("currency")
+    return failures
+
+
+def run_checks(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice, raw_text: str = "") -> list[str]:
     vendor = find_vendor(ref, inv.supplier_name)
+    buyer_state = str(ref.buyer.get("state_code") or BUYER_STATE_CODE)
     return (
         check_gstin(inv)
         + check_vendor(vendor)
-        + check_tax_type(inv)
+        + check_tax_type(inv, buyer_state)
         + check_totals(inv)
         + check_duplicate(conn, ref, inv)
         + check_bank_details(inv, vendor)
+        + check_suspicious_content(raw_text)
     )

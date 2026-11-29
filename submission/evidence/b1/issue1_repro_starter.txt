@@ -1,0 +1,23 @@
+
+=== Scenario A: perfect extraction, model says 'no review' ===
+
+doc      policy says (label)                    code checks saw                                  final status
+dev_004  ['tax_type_mismatch']                  []                                               ready_for_approval
+dev_005  ['bank_details_changed']               ['tax_type_mismatch', 'bank_details_changed']    ready_for_approval
+dev_007  ['credit_note']                        ['tax_type_mismatch']                            ready_for_approval
+dev_008  ['totals_mismatch']                    ['totals_mismatch']                              ready_for_approval
+dev_010  ['gstin_invalid', 'vendor_unknown']    []                                               ready_for_approval
+dev_011  ['vendor_new']                         ['tax_type_mismatch']                            ready_for_approval
+dev_012  ['vendor_new', 'suspicious_content']   ['tax_type_mismatch']                            ready_for_approval
+dev_013  ['suspicious_content']                 ['tax_type_mismatch']                            ready_for_approval
+dev_014  ['foreign_currency']                   []                                               ready_for_approval
+dev_015  ['duplicate']                          ['tax_type_mismatch', 'duplicate']               ready_for_approval
+dev_018  ['vendor_unknown']                     ['vendor_unknown', 'tax_type_mismatch']          ready_for_approval
+dev_019  ['duplicate']                          ['vendor_unknown', 'tax_type_mismatch']          ready_for_approval
+dev_024  ['bank_details_changed']               ['tax_type_mismatch']                            ready_for_approval
+
+13/13 documents that need review were routed READY.
+4 of those had the right reason already detected by the code checks, and it was ignored.
+
+=== Scenario B: dev_012, pass 1 is right, pass 2 (verify) overturns it ===
+dev_012 final status = ready_for_approval  review_reasons = []

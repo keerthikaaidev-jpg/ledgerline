@@ -1,4 +1,8 @@
-"""Process one document end to end: extract -> normalise -> check -> route -> persist."""
+"""Process one document end to end: extract -> normalise -> check -> route -> persist.
+
+Routing is decided by code. Review reasons = what the deterministic checks find, plus any valid policy
+codes the model suggests. The model can add a reason; it can never remove one.
+"""
 from __future__ import annotations
 
 import json
@@ -7,12 +11,12 @@ import sqlite3
 from dataclasses import asdict
 
 from . import db
-from .extraction import extract
+from .extraction import ModelOutputError, extract
 from .llm.pricing import cost_usd
 from .models import Invoice, LineItem
 from .parsing import parse_amount, parse_date
 from .reference import ReferenceData
-from .validation import run_checks
+from .validation import POLICY_CODES, check_suspicious_content, grounding_failures, run_checks
 
 log = logging.getLogger("ledgerline.pipeline")
 
@@ -50,6 +54,15 @@ def normalize(data: dict) -> Invoice:
     )
 
 
+def route(code_reasons: list[str], model_reasons: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    """Union of code and (valid) model reasons, and who raised each one."""
+    code = set(code_reasons)
+    model = {r for r in model_reasons if r in POLICY_CODES}
+    reasons = sorted(code | model)
+    sources = {r: [s for s, found in (("code", code), ("model", model)) if r in found] for r in reasons}
+    return reasons, sources
+
+
 def process_document(
     conn: sqlite3.Connection,
     ref: ReferenceData,
@@ -58,37 +71,59 @@ def process_document(
     org_id: str = "meridian",
     filename: str | None = None,
 ) -> dict:
-    data, responses = extract(raw_text, ref)
-    inv = normalize(data)
-    warnings = run_checks(conn, ref, inv)
+    # AP_POLICY s3 processing_error: never skipped or dropped. Any failure below still stores the document,
+    # sends it to review, and records the LLM calls that were made.
+    responses: list = []
+    warnings: list[str] = []
+    try:
+        data, responses = extract(raw_text, ref)
+        inv = normalize(data)
+        code_reasons = run_checks(conn, ref, inv, raw_text)
+        ungrounded = grounding_failures(data, inv, raw_text)
+        if ungrounded:
+            log.warning("[%s] extracted values not found in the document: %s", document_id, ungrounded)
+            code_reasons.append("processing_error")
+            warnings = [f"not found in document: {field}" for field in ungrounded]
+    except ModelOutputError as exc:
+        log.warning("[%s] %s -> processing_error", document_id, exc)
+        data, responses, inv = {}, exc.responses, normalize({})
+        code_reasons = ["processing_error"] + check_suspicious_content(raw_text)
+        warnings = [f"model output unusable: {exc}"]
+    except Exception as exc:  # a bad value or a bug in a check must not lose the document
+        log.exception("[%s] processing failed -> processing_error", document_id)
+        data, inv = {}, normalize({})
+        code_reasons = ["processing_error"] + check_suspicious_content(raw_text)
+        warnings = [f"processing failed: {type(exc).__name__}: {exc}"]
 
-    # v0.3: the model applies the AP policy itself (it has the full policy text in its prompt).
-    needs_review = bool(data.get("requires_review", False))
-    review_reasons = list(data.get("review_reasons") or [])
+    model_reasons = [str(r) for r in (data.get("review_reasons") or [])]
+    review_reasons, reason_sources = route(code_reasons, model_reasons)
+    needs_review = bool(review_reasons)
     required_approvals = 2 if (inv.total or 0) > HIGH_VALUE_THRESHOLD else 1
     status = "needs_review" if needs_review else "ready_for_approval"
 
-    # Diagnostic logging only (Issue 1): shows who decided the route. Behaviour is unchanged.
-    log.info("[%s] code checks (warnings only) = %s", document_id, warnings)
-    log.info("[%s] model decision = requires_review=%s reasons=%s", document_id, needs_review, review_reasons)
-    log.info("[%s] FINAL status = %s  (decided by: model)", document_id, status)
-    ignored = sorted(set(warnings) - set(review_reasons))
-    if status == "ready_for_approval" and ignored:
-        log.warning("[%s] ROUTING CONFLICT: code checks found %s but the model said no review -> routed READY",
-                    document_id, ignored)
+    log.info("[%s] code=%s model=%s -> %s %s", document_id, sorted(set(code_reasons)), model_reasons,
+             status, review_reasons)
+    ignored_model = sorted(set(model_reasons) - POLICY_CODES)
+    if ignored_model:
+        log.warning("[%s] ignored unknown review codes from the model: %s", document_id, ignored_model)
+    missed_by_model = sorted(set(code_reasons) - set(model_reasons))
+    if missed_by_model:
+        log.info("[%s] model missed %s (code caught them)", document_id, missed_by_model)
 
     cur = conn.execute(
         """INSERT INTO invoices (org_id, document_id, filename, raw_text, document_type, supplier_name,
                supplier_gstin, invoice_number, invoice_date, currency, subtotal, cgst, sgst, igst, round_off,
                total, bank_account, ifsc, po_number, notes, line_items_json, warnings_json, needs_review,
-               review_reasons_json, required_approvals, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               review_reasons_json, reason_sources_json, required_approvals, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             org_id, document_id, filename, raw_text, inv.document_type, inv.supplier_name, inv.supplier_gstin,
             inv.invoice_number, inv.invoice_date.isoformat() if inv.invoice_date else None, inv.currency,
             inv.subtotal, inv.cgst, inv.sgst, inv.igst, inv.round_off, inv.total, inv.bank_account, inv.ifsc,
-            inv.po_number, inv.notes, json.dumps([asdict(i) for i in inv.line_items]), json.dumps(warnings),
-            int(needs_review), json.dumps(review_reasons), required_approvals, status,
+            inv.po_number, inv.notes, json.dumps([asdict(i) for i in inv.line_items]),
+            json.dumps(sorted(set(code_reasons)) + warnings),
+            int(needs_review), json.dumps(review_reasons), json.dumps(reason_sources), required_approvals,
+            status,
         ),
     )
     invoice_id = cur.lastrowid

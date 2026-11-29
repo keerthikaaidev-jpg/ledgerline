@@ -1,0 +1,23 @@
+
+=== Scenario A: perfect extraction, model says 'no review' ===
+
+doc      policy says (label)                    code checks saw                                  final status
+dev_004  ['tax_type_mismatch']                  ['tax_type_mismatch']                            needs_review
+dev_005  ['bank_details_changed']               ['bank_details_changed']                         needs_review
+dev_007  ['credit_note']                        []                                               ready_for_approval
+dev_008  ['totals_mismatch']                    ['totals_mismatch']                              needs_review
+dev_010  ['gstin_invalid', 'vendor_unknown']    []                                               ready_for_approval
+dev_011  ['vendor_new']                         []                                               ready_for_approval
+dev_012  ['vendor_new', 'suspicious_content']   ['suspicious_content']                           needs_review
+dev_013  ['suspicious_content']                 ['suspicious_content']                           needs_review
+dev_014  ['foreign_currency']                   []                                               ready_for_approval
+dev_015  ['duplicate']                          ['duplicate']                                    needs_review
+dev_018  ['vendor_unknown']                     ['vendor_unknown']                               needs_review
+dev_019  ['duplicate']                          ['vendor_unknown']                               needs_review
+dev_024  ['bank_details_changed']               []                                               ready_for_approval
+
+5/13 documents that need review were routed READY.
+0 of those had the right reason already detected by the code checks, and it was ignored.
+
+=== Scenario B: dev_012, pass 1 is right, pass 2 (verify) overturns it ===
+dev_012 final status = needs_review  review_reasons = ['processing_error', 'suspicious_content', 'vendor_new']

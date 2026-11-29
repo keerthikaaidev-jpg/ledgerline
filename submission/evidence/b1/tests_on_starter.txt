@@ -1,0 +1,29 @@
+B1 tests run against the unmodified starter (commit 822d44e):
+19 failed, 22 passed, 3 errors in 3.19s
+E   ImportError: cannot import name 'check_suspicious_content' from 'ledgerline.validation' (<starter>\backend\ledgerline\validation.py)
+E   ImportError: cannot import name 'grounding_failures' from 'ledgerline.validation' (<starter>\backend\ledgerline\validation.py)
+ERROR tests/test_grounding.py
+ERROR tests/test_routing.py
+ERROR tests/test_suspicious.py
+FAILED tests/test_failures.py::test_cli_writes_a_line_for_every_document
+FAILED tests/test_failures.py::test_crash_inside_the_checks_is_processing_error
+FAILED tests/test_failures.py::test_credit_note_spelled_with_a_space_is_accepted
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides0]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides1]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides2]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides3]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides4]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides5]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides6]
+FAILED tests/test_failures.py::test_malformed_model_output_is_processing_error[overrides7]
+FAILED tests/test_failures.py::test_outage_on_verify_pass_keeps_first_pass
+FAILED tests/test_failures.py::test_provider_outage_is_processing_error
+FAILED tests/test_failures.py::test_unparseable_amount_is_processing_error
+FAILED tests/test_failures.py::test_unparseable_date_is_processing_error
+FAILED tests/test_validation.py::test_intra_state_cgst_sgst_is_fine
+FAILED tests/test_validation.py::test_intra_state_igst_is_mismatch
+FAILED tests/test_validation.py::test_round_off_is_included_in_totals
+FAILED tests/test_validation.py::test_totals_difference_of_exactly_one_rupee_is_within_tolerance
+ImportError while importing test module '<starter>\backend\tests\test_grounding.py'.
+ImportError while importing test module '<starter>\backend\tests\test_routing.py'.
+ImportError while importing test module '<starter>\backend\tests\test_suspicious.py'.

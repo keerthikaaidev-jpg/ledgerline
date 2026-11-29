@@ -1,0 +1,6 @@
+{"doc": "dev_012", "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)", "label": ["vendor_new", "suspicious_content"]}
+{"doc": "dev_013", "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)", "label": ["suspicious_content"]}
+{"doc": "dev_015", "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)", "label": ["duplicate"]}
+{"doc": "dev_005", "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)", "label": ["bank_details_changed"]}
+{"doc": "dev_024", "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)", "label": ["bank_details_changed"]}
+{"doc": "dev_001", "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)", "label": []}
