@@ -189,5 +189,30 @@ processed is written with `needs_review: true` and `processing_error` (batch B1)
 **Existing databases** are migrated automatically on start: a new column, the `audit_log` table, and unique
 indexes on approvals and payments. If an old database already holds duplicate payments, the API logs an error
 naming the index it couldn't add, rather than deleting payment records.
+
+**Model, cost and privacy settings** (batch B6), all in `.env` (see `.env.example`):
+
+- Recommended: `LLM_MODEL=claude-haiku-5-5` with `LEDGERLINE_ESCALATION_MODEL=claude-opus-5-5`. A document goes to Opus
+  only when Haiku's output fails validation. Measured on the dev set: 0/13 missed reviews, Rs 0.048 per document,
+  p95 4.7 s (`submission/ai-logs/B6_REPORT.md`).
+- `--max-cost-usd` on the batch command (or `LEDGERLINE_MAX_COST_USD`) caps a batch's LLM spend. Documents after the
+  cap are still written, as `processing_error`.
+- Bank account numbers are masked to their last four digits before anything is sent to the provider.
+
+**Evaluation** (batch B7): `make eval`, or from `backend/`:
+
+```bash
+python eval/run_eval.py                                                     # run the dev set, then score it
+python eval/run_eval.py --predictions ../submission/predictions_dev.jsonl   # score a file, no model calls
+```
+
+It reports missed reviews first, then extra reviews, per-reason precision and recall, required approvals, cost per
+document and p50/p95 latency, plus the starter's field-accuracy metric computed both ways.
+
+**API hardening** (batch B7): uploads are limited to `.txt`, `.eml` and `.json`, UTF-8, up to
+`LEDGERLINE_MAX_UPLOAD_BYTES` (default 1 MB). CORS allows only `LEDGERLINE_CORS_ORIGINS` (default
+`http://localhost:5173`).
+
+**Windows:** the Makefile uses `.venv/bin/`. Without WSL, run the same commands with `.venv\Scripts\python.exe`.
 #   l e d g e r l i n e  
  

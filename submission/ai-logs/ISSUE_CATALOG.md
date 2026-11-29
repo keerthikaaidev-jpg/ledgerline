@@ -11,7 +11,7 @@
 | B4 | Remaining policy rules | ✅ | [B4_REPORT](B4_REPORT.md) |
 | B5 | Parsing and money | ✅ | [B5_REPORT](B5_REPORT.md) |
 | B6 | Data protection and cost | ✅ | [B6_REPORT](B6_REPORT.md) |
-| B7 | Hardening and eval | ⏳ next | |
+| B7 | Hardening and eval | ✅ | [B7_REPORT](B7_REPORT.md) |
 
 ---
 
@@ -71,13 +71,13 @@
 | 17 | 🟠 | Over the ₹1.50/doc and 10 s budget | 1 call, prompt 14× smaller, effort low, escalation, cost cap: Haiku ₹0.048 / p95 4.7 s |
 | 28 | 🟢 | FX rate hard-coded | `LEDGERLINE_USD_TO_INR` |
 
-## B7 · Hardening and eval ⏳
+## B7 · Hardening and eval ✅
 
-| # | Sev | Issue | Planned fix |
+| # | Sev | Issue | Fix |
 |---|---|---|---|
-| 13 | 🔴 | Stored XSS via `notes` | render as text |
-| 27 | 🟢 | Upload: non-UTF-8 gives 500; no size limit; CORS `*` | limits; decode fallback; UI origin only |
-| 18 | 🟠 | The 94% eval is misleading | score routing; no leaked examples; failures count |
-| 29 | 🟢 | Tests miss approvals, payments and routing | ◐ mostly covered by B1/B2; fill the rest |
+| 13 | 🔴 | Stored XSS via `notes` | rendered as plain text; a test scans the UI for raw-HTML rendering |
+| 27 | 🟢 | Upload: non-UTF-8 gives 500; no size limit; CORS `*` | .txt/.eml/.json only, 1 MB limit, 422 for non-UTF-8; CORS limited to the UI origin |
+| 18 | 🟠 | The 94% eval is misleading | routing-first eval; failures counted; starter metric reproduced (it can't run on current models) |
+| 29 | 🟢 | Tests miss approvals, payments and routing | 46 → 529 tests |
 
 **Severity:** 🔴 critical/high · 🟠 medium · 🟢 low

@@ -5,6 +5,9 @@ the token (auth.py), never from the request body or an org header.
 """
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -18,7 +21,19 @@ from .reference import load_reference
 setup_logging()
 
 app = FastAPI(title="Ledgerline API", version="0.3.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+SUPPORTED_SUFFIXES = {".txt", ".eml", ".json"}  # the same as the batch command
+DEFAULT_MAX_UPLOAD_BYTES = 1_000_000  # the largest repository document is about 3 kB
+
+
+def cors_origins() -> list[str]:
+    """Browser origins allowed to call the API: the reviewer UI only (was "*"). LEDGERLINE_CORS_ORIGINS is a
+    comma-separated list."""
+    raw = os.getenv("LEDGERLINE_CORS_ORIGINS", "http://localhost:5173")
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_methods=["GET", "POST"],
+                   allow_headers=["Authorization", "Content-Type"])
 
 
 def get_conn():
@@ -53,8 +68,21 @@ def me(user: User = Depends(current_user)) -> dict:
 
 @app.post("/api/invoices")
 async def upload_invoice(file: UploadFile, user: User = Depends(current_user), conn=Depends(get_conn)):
-    raw_text = (await file.read()).decode("utf-8")
-    document_id = (file.filename or "upload").rsplit(".", 1)[0]
+    filename = file.filename or ""
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise HTTPException(status_code=415, detail=f"Only {', '.join(sorted(SUPPORTED_SUFFIXES))} documents are "
+                                                    "accepted (OCR text, emails, e-invoice JSON)")
+    limit = int(os.getenv("LEDGERLINE_MAX_UPLOAD_BYTES", DEFAULT_MAX_UPLOAD_BYTES))
+    content = await file.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(status_code=413, detail=f"Document is larger than {limit:,} bytes")
+    try:
+        raw_text = content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="Document is not UTF-8 text; re-export it as UTF-8 and "
+                                                    "upload again") from exc
+    document_id = filename.rsplit(".", 1)[0]
     return process_document(conn, load_reference(), raw_text, document_id, org_id=user.org_id,
                             filename=file.filename)
 

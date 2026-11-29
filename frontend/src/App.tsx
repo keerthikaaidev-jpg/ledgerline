@@ -231,7 +231,9 @@ export default function App() {
               {selected.notes && (
                 <div className="callout">
                   <h3>Notes on the document</h3>
-                  <div dangerouslySetInnerHTML={{ __html: selected.notes }} />
+                  {/* Plain text: React escapes it. Documents are hostile (dev_013 carries an onerror payload),
+                      so their text is never rendered as HTML. */}
+                  <p className="notes">{selected.notes}</p>
                 </div>
               )}
 

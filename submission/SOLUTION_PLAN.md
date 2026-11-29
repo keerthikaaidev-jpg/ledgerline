@@ -13,7 +13,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 | B4 ✅ | Remaining policy rules | 11, 12 |
 | B5 ✅ | Parsing, money, never losing a document | 7, 15, 25 |
 | B6 ✅ | Data protection and cost | 5, 16, 17, 28 |
-| B7 | Hardening, eval and tests | 13, 27, 18, 29 |
+| B7 ✅ | Hardening, eval and tests | 13, 27, 18, 29 |
 
 ---
 
@@ -136,7 +136,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B7: Hardening, eval and tests
+## B7: Hardening, eval and tests ✅ done (see `ai-logs/B7_REPORT.md`)
 
 **Issues:** 13 (stored XSS) · 27 (upload limits and CORS) · 18 (misleading 94% eval) · 29 (test gaps)
 

@@ -1,0 +1,26 @@
+## Starter (822d44e) on Haiku 5.5
+documents 24, lines written 0 (missing: ['dev_001', 'dev_002', 'dev_003', 'dev_004', 'dev_005', 'dev_006', 'dev_007', 'dev_008', 'dev_009', 'dev_010', 'dev_011', 'dev_012', 'dev_013', 'dev_014', 'dev_015', 'dev_016', 'dev_017', 'dev_018', 'dev_019', 'dev_020', 'dev_021', 'dev_022', 'dev_023', 'dev_024'])
+MISSED REVIEWS (needed review, routed ready): 13/13 ['dev_004', 'dev_005', 'dev_007', 'dev_008', 'dev_010', 'dev_011', 'dev_012', 'dev_013', 'dev_014', 'dev_015', 'dev_018', 'dev_019', 'dev_024']
+extra reviews: 0/11 
+exact reason sets: 0/24
+required_approvals wrong: 24 ['dev_001', 'dev_002', 'dev_003', 'dev_004', 'dev_005', 'dev_006', 'dev_007', 'dev_008', 'dev_009', 'dev_010', 'dev_011', 'dev_012', 'dev_013', 'dev_014', 'dev_015', 'dev_016', 'dev_017', 'dev_018', 'dev_019', 'dev_020', 'dev_021', 'dev_022', 'dev_023', 'dev_024']
+processing_error: 0 
+cost per document: n/a | LLM calls per document: None
+latency p50 None s, p95 None s
+per reason (precision / recall):
+  bank_details_changed   tp  0 fp  0 fn  2  P n/a  R 0%
+  credit_note            tp  0 fp  0 fn  1  P n/a  R 0%
+  duplicate              tp  0 fp  0 fn  2  P n/a  R 0%
+  foreign_currency       tp  0 fp  0 fn  1  P n/a  R 0%
+  gstin_invalid          tp  0 fp  0 fn  1  P n/a  R 0%
+  suspicious_content     tp  0 fp  0 fn  2  P n/a  R 0%
+  tax_type_mismatch      tp  0 fp  0 fn  1  P n/a  R 0%
+  totals_mismatch        tp  0 fp  0 fn  1  P n/a  R 0%
+  vendor_new             tp  0 fp  0 fn  2  P n/a  R 0%
+  vendor_unknown         tp  0 fp  0 fn  2  P n/a  R 0%
+
+field accuracy, the starter's way (failures skipped, leaked examples included): no documents scored
+field accuracy, failures counted and leaked dev_001-003 removed: 0/252 = 0.0%
+
+at Meridian's volume (3,000/month, 13% need review), at these dev-set rates:
+  missed reviews 390.0/month of 390 | extra reviews 0/month = Rs 0 of AP time | LLM Rs 0/month

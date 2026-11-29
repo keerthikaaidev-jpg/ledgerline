@@ -1,0 +1,4 @@
+| model | docs | missed | extra | exact | appr wrong | proc_err | Rs/doc | USD total | p50 s | p95 s | in tok/doc | out tok/doc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| haiku-B6-run2 | 24 | 0/13 | 0/11 | 24/24 | 0 | 0 | 0.048 | 0.0131 | 4.0 | 4.7 | 1270 | 839 |
+| haiku-final | 24 | 0/13 | 0/11 | 24/24 | 0 | 0 | 0.048 | 0.0130 | 3.8 | 4.8 | 1270 | 832 |

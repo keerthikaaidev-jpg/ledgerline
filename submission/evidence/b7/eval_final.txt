@@ -1,0 +1,26 @@
+## Ledgerline (Haiku 5.5, Opus 5.5 escalation): submission/predictions_dev.jsonl
+documents 24, lines written 24 (missing: none)
+MISSED REVIEWS (needed review, routed ready): 0/13 
+extra reviews: 0/11 
+exact reason sets: 24/24
+required_approvals wrong: 0 
+processing_error: 0 
+cost per document: Rs 0.048 | LLM calls per document: 1.0
+latency p50 3.758 s, p95 4.763 s
+per reason (precision / recall):
+  bank_details_changed   tp  2 fp  0 fn  0  P 100%  R 100%
+  credit_note            tp  1 fp  0 fn  0  P 100%  R 100%
+  duplicate              tp  2 fp  0 fn  0  P 100%  R 100%
+  foreign_currency       tp  1 fp  0 fn  0  P 100%  R 100%
+  gstin_invalid          tp  1 fp  0 fn  0  P 100%  R 100%
+  suspicious_content     tp  2 fp  0 fn  0  P 100%  R 100%
+  tax_type_mismatch      tp  1 fp  0 fn  0  P 100%  R 100%
+  totals_mismatch        tp  1 fp  0 fn  0  P 100%  R 100%
+  vendor_new             tp  2 fp  0 fn  0  P 100%  R 100%
+  vendor_unknown         tp  2 fp  0 fn  0  P 100%  R 100%
+
+field accuracy, the starter's way (failures skipped, leaked examples included): 287/288 = 99.7%
+field accuracy, failures counted and leaked dev_001-003 removed: 251/252 = 99.6%
+
+at Meridian's volume (3,000/month, 13% need review), at these dev-set rates:
+  missed reviews 0.0/month of 390 | extra reviews 0/month = Rs 0 of AP time | LLM Rs 144/month

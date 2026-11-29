@@ -60,3 +60,8 @@ td small { display: block; color: var(--muted); }
 .actions button.secondary { background: transparent; color: var(--ink); }
 .hint, .empty { color: var(--muted); }
 .empty { padding: 1rem 1.25rem; }
+
+.notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

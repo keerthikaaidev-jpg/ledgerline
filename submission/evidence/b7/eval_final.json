@@ -1,0 +1,106 @@
+{
+  "metrics": {
+    "documents": 24,
+    "lines_written": 24,
+    "missing_lines": [],
+    "needs_review_docs": 13,
+    "missed_reviews": [],
+    "extra_reviews": [],
+    "exact_reasons": 24,
+    "approvals_wrong": [],
+    "processing_errors": [],
+    "per_reason": {
+      "bank_details_changed": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "credit_note": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "duplicate": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "foreign_currency": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "gstin_invalid": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "suspicious_content": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "tax_type_mismatch": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "totals_mismatch": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "vendor_new": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "vendor_unknown": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    },
+    "cost_inr_per_doc": 0.04784166666666667,
+    "latency_p50_s": 3.758,
+    "latency_p95_s": 4.763,
+    "llm_calls_per_doc": 1.0
+  },
+  "starter_metric": {
+    "correct": 287,
+    "total": 288,
+    "accuracy": 0.9965277777777778
+  },
+  "honest_field_accuracy": {
+    "correct": 251,
+    "total": 252,
+    "accuracy": 0.996031746031746
+  },
+  "projection": {
+    "needing_review_per_month": 390,
+    "expected_missed_per_month": 0.0,
+    "expected_extra_reviews_per_month": 0.0,
+    "extra_review_cost_inr_per_month": 0.0,
+    "llm_cost_inr_per_month": 143.525
+  }
+}
