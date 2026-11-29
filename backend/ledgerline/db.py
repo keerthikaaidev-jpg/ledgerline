@@ -87,6 +87,9 @@ log = logging.getLogger("ledgerline.db")
 # Columns added after v0.3. CREATE TABLE IF NOT EXISTS won't add them to an existing database file.
 MIGRATIONS = [
     ("invoices", "reason_sources_json", "TEXT"),  # B1: which reasons came from code, which from the model
+    ("invoices", "supplier_key", "TEXT"),         # B3: AP_POLICY s3 duplicate key (supplier key,
+    ("invoices", "invoice_number_norm", "TEXT"),  #     normalized invoice number, FY)
+    ("invoices", "fiscal_year", "TEXT"),
 ]
 
 
@@ -99,6 +102,9 @@ def connect(path: str) -> sqlite3.Connection:
         existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+    # B3: the duplicate check looks invoices up by this key once per document.
+    conn.execute("CREATE INDEX IF NOT EXISTS invoices_duplicate_key "
+                 "ON invoices (org_id, supplier_key, invoice_number_norm)")
     for name, target in UNIQUE_INDEXES:
         try:
             conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON {target}")

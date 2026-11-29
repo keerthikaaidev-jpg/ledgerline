@@ -1,0 +1,30 @@
+doc      label                                    predicted                                        verdict
+dev_001  []                                       []                                               exact
+dev_002  []                                       []                                               exact
+dev_003  []                                       []                                               exact
+dev_004  ['tax_type_mismatch']                    ['tax_type_mismatch']                            exact
+dev_005  ['bank_details_changed']                 ['bank_details_changed']                         exact
+dev_006  []                                       []                                               exact
+dev_007  ['credit_note']                          ['credit_note']                                  exact
+dev_008  ['totals_mismatch']                      ['totals_mismatch']                              exact
+dev_009  []                                       []                                               exact
+dev_010  ['gstin_invalid', 'vendor_unknown']      ['gstin_invalid', 'vendor_unknown']              exact
+dev_011  ['vendor_new']                           ['vendor_new']                                   exact
+dev_012  ['suspicious_content', 'vendor_new']     ['suspicious_content', 'vendor_new']             exact
+dev_013  ['suspicious_content']                   ['suspicious_content']                           exact
+dev_014  ['foreign_currency']                     ['foreign_currency']                             exact
+dev_015  ['duplicate']                            ['duplicate']                                    exact
+dev_016  []                                       []                                               exact
+dev_017  []                                       []                                               exact
+dev_018  ['vendor_unknown']                       ['vendor_unknown']                               exact
+dev_019  ['duplicate']                            ['duplicate']                                    exact
+dev_020  []                                       []                                               exact
+dev_021  []                                       []                                               exact
+dev_022  []                                       []                                               exact
+dev_023  []                                       []                                               exact
+dev_024  ['bank_details_changed']                 ['bank_details_changed']                         exact
+
+lines written: 24/24
+missed reviews: 0/13   extra reviews: 0/11   exact reasons: 24
+latency p50 24.4s  p95 30.5s
+avg tokens in/out: 15612 / 2728

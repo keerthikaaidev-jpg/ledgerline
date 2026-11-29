@@ -37,7 +37,7 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **What it could cost Meridian (F1 to F3):** Each duplicate is the full invoice again (about ₹51k, and ₹5 lakh or more on two-approval invoices). At about 4 a month that is **about ₹2 lakh a month**, plus recovery effort and vendor goodwill.
 - **Fix:** One transaction; status guard; `UNIQUE(invoice_id, user_id)` on approvals and `UNIQUE(invoice_id)` on payments; block `duplicate`; require a note on reviewed documents; audit both actions; disable the button while a request is in flight.
 - **Regression test:** `tests/test_approvals.py` (28 tests): `test_repeated_approve_creates_one_payment`, `test_concurrent_approvals_create_one_payment`, `test_same_user_twice_counts_once`, `test_duplicate_cannot_be_approved`, `test_note_required_for_reviewed_document`, `test_other_org_cannot_read_or_decide` and more. 27 of them fail on the B1 commit.
-- **Status:** fixed in batch B2. Decisions run in one `BEGIN IMMEDIATE` transaction, with unique indexes on payments and approvals, and the approver comes from a server-side token. 10 concurrent Approve requests against a running server gave 1 payment row. See `B2_REPORT.md`.
+- **Status:** fixed in batch B2. Decisions run in one `BEGIN IMMEDIATE` transaction, with unique indexes on payments and approvals, and the approver comes from a server-side token. 10 concurrent Approve requests against a running server gave 1 payment row. See `ai-logs/B2_REPORT.md`.
 
 ### F3: A changed bank account isn't detected
 
@@ -50,8 +50,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Evidence from my run (F1 to F3):**
 - **What it could cost Meridian (F1 to F3):** The full invoice per redirect. Last quarter's single case was **₹3.8 lakh**, about **₹15 lakh a year** at one case a quarter.
 - **Fix:** Match the vendor by GSTIN (`policy_keys.supplier_key`). Compare account numbers digits-only and IFSC case-insensitively.
-- **Regression test:** `test_account_change_same_ifsc_flagged`, `test_vendor_matched_by_gstin_not_name`
-- **Status:** not fixed
+- **Regression test:** `tests/test_identity.py`: `test_account_changed_with_same_ifsc_is_flagged`, `test_known_name_with_unknown_gstin_is_not_matched`, `test_domestic_vendor_is_matched_by_gstin_not_name`, `test_dev_024_is_flagged_by_code`
+- **Status:** fixed in batch B3. dev_024 is now flagged by code alone. See `ai-logs/B3_REPORT.md`.
 
 ### F4: The duplicate check uses the wrong key
 
@@ -62,8 +62,8 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **Impact:** `dev_019` re-sends `dev_006` under "Pvt Ltd" vs "Pvt. Ltd."; `dev_015` prints `SIS / 26-27 / 0018`, which is already paid.
 - **How I found it:** Reading the code against AP_POLICY §1/§3.
 - **Fix:** Key on `supplier_key` + `normalize_invoice_number` + `financial_year`, scoped to the org; skip credit notes.
-- **Regression test:** `test_duplicate_normalized_number_and_gstin`, `test_different_fy_not_duplicate`
-- **Status:** not fixed (`policy_keys.py` helpers ready, not wired in)
+- **Regression test:** `test_duplicate_of_paid_invoice_with_printed_spacing` (dev_015), `test_same_number_in_a_different_fy_is_not_a_duplicate` (dev_016), `test_duplicate_earlier_in_the_same_batch` (dev_019), `test_another_orgs_invoice_is_not_a_duplicate`
+- **Status:** fixed in batch B3, with day-first dates (issue 6), which the FY depends on. See `ai-logs/B3_REPORT.md`.
 
 ### F5: Bank account numbers are sent to the LLM provider
 
@@ -87,7 +87,7 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **How I found it:** Reading the code and calling the parsers directly.
 - **Fix:** Day-first dates (month-first for US vendors); a `Decimal` amount parser with lakh and crore; on failure, write `needs_review: true, ["processing_error"]`.
 - **Regression test:** `test_parse_date_day_first`, `test_parse_amount_lakh_suffix`, `test_cli_never_skips`
-- **Status:** not fixed
+- **Status:** partly fixed. The CLI never skips a document and failures become `processing_error` (B1). Dates are day-first, with month-first for US vendors (B3). Amount parsing (`Rs.`, `/-`, lakh) and `Decimal` money are still B5.
 
 ### F7: The policy checks themselves are wrong
 
@@ -104,7 +104,7 @@ Estimates assume about 3,000 documents a month, 13% of them needing review (abou
 - **How I found it:** Reading the code against AP_POLICY §3/§4.
 - **Fix:** Correct each rule and add the five missing ones.
 - **Regression test:** `test_intra_state_igst_is_mismatch`, `test_intra_state_cgst_sgst_is_fine`, `test_round_off_is_included_in_totals`, `test_totals_difference_of_exactly_one_rupee_is_within_tolerance` (done); `test_bad_checksum_rejected`, `test_five_lakh_needs_two_approvals` (planned)
-- **Status:** partly fixed. Tax type and totals were fixed in B1. The checksum (B3) and the missing codes and approvals (B4) are still to do.
+- **Status:** partly fixed. Tax type and totals were fixed in B1, and the GSTIN checksum in B3. The missing codes and required approvals are B4.
 
 ### F8: The cost dashboard under-reports about 1000×
 

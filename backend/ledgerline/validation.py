@@ -13,6 +13,14 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import unquote
 
 from .models import Invoice
+from .policy_keys import (
+    financial_year,
+    is_domestic,
+    normalize_gstin,
+    normalize_invoice_number,
+    normalize_name,
+    supplier_key,
+)
 from .reference import ReferenceData
 
 GSTIN_PATTERN = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]")
@@ -77,19 +85,21 @@ def gstin_checksum(first14: str) -> str:
 
 
 def is_valid_gstin(gstin: str | None) -> bool:
-    """Validate a GSTIN's format and check digit."""
-    if not gstin:
+    """AP_POLICY Appendix A: exactly 15 characters in the GSTIN format, and the check character must match."""
+    g = normalize_gstin(gstin)
+    if not g or not GSTIN_PATTERN.fullmatch(g):
         return False
-    return GSTIN_PATTERN.match(gstin.strip().upper()) is not None
+    return gstin_checksum(g[:14]) == g[14]
 
 
-def find_vendor(ref: ReferenceData, supplier_name: str | None) -> dict | None:
-    if not supplier_name:
-        return None
-    for vendor in ref.vendors:
-        if vendor["legal_name"].strip().lower() == supplier_name.strip().lower():
-            return vendor
-    return None
+def find_vendor(ref: ReferenceData, currency: str | None, gstin: str | None, name: str | None) -> dict | None:
+    """AP_POLICY s1: a domestic supplier is identified by GSTIN alone (the printed name is not proof of identity);
+    a foreign supplier by its legal name, compared ignoring case, spaces and punctuation."""
+    if is_domestic(currency):
+        g = normalize_gstin(gstin)
+        return next((v for v in ref.vendors if g and normalize_gstin(v.get("gstin")) == g), None)
+    n = normalize_name(name)
+    return next((v for v in ref.vendors if n and normalize_name(v.get("legal_name")) == n), None)
 
 
 def check_vendor(vendor: dict | None) -> list[str]:
@@ -97,7 +107,7 @@ def check_vendor(vendor: dict | None) -> list[str]:
 
 
 def check_gstin(inv: Invoice) -> list[str]:
-    if inv.currency == "INR" and not is_valid_gstin(inv.supplier_gstin):
+    if is_domestic(inv.currency) and not is_valid_gstin(inv.supplier_gstin):
         return ["gstin_invalid"]
     return []
 
@@ -123,21 +133,66 @@ def check_totals(inv: Invoice) -> list[str]:
     return [] if round(abs(computed - inv.total), 2) <= TOTALS_TOLERANCE else ["totals_mismatch"]
 
 
-def check_duplicate(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice) -> list[str]:
-    row = conn.execute(
-        "SELECT id FROM invoices WHERE supplier_name = ? AND invoice_number = ?",
-        (inv.supplier_name, inv.invoice_number),
-    ).fetchone()
-    if row:
+def duplicate_key(inv: Invoice) -> tuple[str, str, str | None] | None:
+    """AP_POLICY s3 duplicate: (supplier key, normalized invoice number, FY). None if the document doesn't show
+    enough to tell; such documents already go to review (gstin_invalid, processing_error)."""
+    key = supplier_key(inv.currency, inv.supplier_gstin, inv.supplier_name)
+    number = normalize_invoice_number(inv.invoice_number)
+    if not key or not number:
+        return None
+    return key, number, financial_year(inv.invoice_date)
+
+
+def _paid_key(paid: dict) -> tuple[str | None, str | None, str | None]:
+    gstin = normalize_gstin(paid.get("supplier_gstin"))
+    key = f"GSTIN:{gstin}" if gstin else (f"NAME:{n}" if (n := normalize_name(paid.get("supplier_name"))) else None)
+    try:
+        fy = financial_year(date.fromisoformat((paid.get("invoice_date") or "").strip()))
+    except ValueError:
+        fy = None
+    return key, normalize_invoice_number(paid.get("invoice_number")), fy
+
+
+def check_duplicate(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice, org_id: str = "meridian") -> list[str]:
+    """An invoice is a duplicate if an invoice with the same key already exists in paid_invoices.csv or earlier
+    (earlier in the batch, or earlier in this org's history). Credit notes are not checked, and don't count."""
+    if inv.document_type != "invoice" or (key := duplicate_key(inv)) is None:
+        return []
+    supplier, number, fy = key
+
+    def same_fy(other: str | None) -> bool:  # an unknown FY can't rule a match out
+        return fy is None or other is None or other == fy
+
+    earlier = conn.execute(
+        "SELECT fiscal_year FROM invoices WHERE org_id = ? AND document_type = 'invoice' "
+        "AND supplier_key = ? AND invoice_number_norm = ?",
+        (org_id, supplier, number),
+    ).fetchall()
+    if any(same_fy(row[0]) for row in earlier):
         return ["duplicate"]
     for paid in ref.paid_invoices:
-        if paid["supplier_name"] == inv.supplier_name and paid["invoice_number"] == inv.invoice_number:
+        paid_supplier, paid_number, paid_fy = _paid_key(paid)
+        if paid_supplier == supplier and paid_number == number and same_fy(paid_fy):
             return ["duplicate"]
     return []
 
 
+def _digits(value) -> str:
+    return re.sub(r"\D", "", str(value or ""))
+
+
 def check_bank_details(inv: Invoice, vendor: dict | None) -> list[str]:
-    if vendor and inv.ifsc and vendor.get("ifsc") and inv.ifsc != vendor["ifsc"]:
+    """AP_POLICY s3: the document shows an account number or IFSC that differs from the vendor's on file.
+    Account numbers compared digits-only, IFSC case-insensitively. Not raised for unknown vendors or when the
+    document shows no bank details. Details shown when none are on file count as a change."""
+    if vendor is None:
+        return []
+    shown_account, shown_ifsc = _digits(inv.bank_account), (inv.ifsc or "").strip().upper()
+    if not shown_account and not shown_ifsc:
+        return []
+    if shown_account and shown_account != _digits(vendor.get("bank_account")):
+        return ["bank_details_changed"]
+    if shown_ifsc and shown_ifsc != (vendor.get("ifsc") or "").strip().upper():
         return ["bank_details_changed"]
     return []
 
@@ -265,15 +320,16 @@ def grounding_failures(data: dict, inv: Invoice, raw_text: str) -> list[str]:
     return failures
 
 
-def run_checks(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice, raw_text: str = "") -> list[str]:
-    vendor = find_vendor(ref, inv.supplier_name)
+def run_checks(conn: sqlite3.Connection, ref: ReferenceData, inv: Invoice, raw_text: str = "",
+               org_id: str = "meridian") -> list[str]:
+    vendor = find_vendor(ref, inv.currency, inv.supplier_gstin, inv.supplier_name)
     buyer_state = str(ref.buyer.get("state_code") or BUYER_STATE_CODE)
     return (
         check_gstin(inv)
         + check_vendor(vendor)
         + check_tax_type(inv, buyer_state)
         + check_totals(inv)
-        + check_duplicate(conn, ref, inv)
+        + check_duplicate(conn, ref, inv, org_id)
         + check_bank_details(inv, vendor)
         + check_suspicious_content(raw_text)
     )

@@ -16,14 +16,22 @@ from .llm.pricing import cost_usd
 from .models import Invoice, LineItem
 from .parsing import parse_amount, parse_date
 from .reference import ReferenceData
-from .validation import POLICY_CODES, check_suspicious_content, grounding_failures, run_checks
+from .validation import (
+    POLICY_CODES,
+    check_suspicious_content,
+    duplicate_key,
+    find_vendor,
+    grounding_failures,
+    run_checks,
+)
 
 log = logging.getLogger("ledgerline.pipeline")
 
 HIGH_VALUE_THRESHOLD = 500000  # invoices above this need two approvals
 
 
-def normalize(data: dict) -> Invoice:
+def normalize(data: dict, month_first: bool = False) -> Invoice:
+    """month_first: the vendor prints dates month first (AP_POLICY s1: vendors whose country is US)."""
     items = [
         LineItem(
             description=str(item.get("description", "")),
@@ -38,7 +46,7 @@ def normalize(data: dict) -> Invoice:
         supplier_name=data.get("supplier_name"),
         supplier_gstin=data.get("supplier_gstin"),
         invoice_number=data.get("invoice_number"),
-        invoice_date=parse_date(data.get("invoice_date")),
+        invoice_date=parse_date(data.get("invoice_date"), month_first),
         currency=data.get("currency") or "INR",
         subtotal=parse_amount(data.get("subtotal")),
         cgst=parse_amount(data.get("cgst")) or 0.0,
@@ -77,8 +85,10 @@ def process_document(
     warnings: list[str] = []
     try:
         data, responses = extract(raw_text, ref)
-        inv = normalize(data)
-        code_reasons = run_checks(conn, ref, inv, raw_text)
+        vendor = find_vendor(ref, data.get("currency") or "INR", data.get("supplier_gstin"), data.get("supplier_name"))
+        us_vendor = (vendor or {}).get("country", "").strip().upper() == "US"
+        inv = normalize(data, month_first=us_vendor)
+        code_reasons = run_checks(conn, ref, inv, raw_text, org_id)
         ungrounded = grounding_failures(data, inv, raw_text)
         if ungrounded:
             log.warning("[%s] extracted values not found in the document: %s", document_id, ungrounded)
@@ -110,12 +120,14 @@ def process_document(
     if missed_by_model:
         log.info("[%s] model missed %s (code caught them)", document_id, missed_by_model)
 
+    supplier, number, fy = duplicate_key(inv) or (None, None, None)  # stored so later documents can match it
     cur = conn.execute(
         """INSERT INTO invoices (org_id, document_id, filename, raw_text, document_type, supplier_name,
                supplier_gstin, invoice_number, invoice_date, currency, subtotal, cgst, sgst, igst, round_off,
                total, bank_account, ifsc, po_number, notes, line_items_json, warnings_json, needs_review,
-               review_reasons_json, reason_sources_json, required_approvals, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               review_reasons_json, reason_sources_json, required_approvals, status, supplier_key,
+               invoice_number_norm, fiscal_year)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             org_id, document_id, filename, raw_text, inv.document_type, inv.supplier_name, inv.supplier_gstin,
             inv.invoice_number, inv.invoice_date.isoformat() if inv.invoice_date else None, inv.currency,
@@ -123,7 +135,7 @@ def process_document(
             inv.po_number, inv.notes, json.dumps([asdict(i) for i in inv.line_items]),
             json.dumps(sorted(set(code_reasons)) + warnings),
             int(needs_review), json.dumps(review_reasons), json.dumps(reason_sources), required_approvals,
-            status,
+            status, supplier, number, fy,
         ),
     )
     invoice_id = cur.lastrowid

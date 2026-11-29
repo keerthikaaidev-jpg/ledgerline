@@ -1,0 +1,28 @@
+test_identity.py + test_parsing.py run against commit b24fd82 (before B3):
+FAILED tests/test_identity.py::test_invalid_gstins_are_rejected[27AAPFU0939F1ZW]
+FAILED tests/test_identity.py::test_invalid_gstins_are_rejected[06AAEFO3690B1ZL]
+FAILED tests/test_identity.py::test_invalid_gstins_are_rejected[27AAKCS4821M1ZWXYZ]
+FAILED tests/test_identity.py::test_domestic_vendor_is_matched_by_gstin_not_name
+FAILED tests/test_identity.py::test_known_name_with_unknown_gstin_is_not_matched
+FAILED tests/test_identity.py::test_foreign_vendor_is_matched_by_cleaned_name
+FAILED tests/test_identity.py::test_name_variant_no_longer_makes_a_known_vendor_unknown
+FAILED tests/test_identity.py::test_invalid_gstin_is_flagged_and_vendor_unknown
+FAILED tests/test_identity.py::test_bank_details_shown_but_none_on_file_is_flagged
+FAILED tests/test_identity.py::test_dev_024_is_flagged_by_code
+FAILED tests/test_identity.py::test_duplicate_of_paid_invoice_with_printed_spacing
+FAILED tests/test_identity.py::test_same_number_in_a_different_fy_is_not_a_duplicate
+FAILED tests/test_identity.py::test_duplicate_earlier_in_the_same_batch
+FAILED tests/test_identity.py::test_credit_note_is_not_checked_for_duplicates
+FAILED tests/test_identity.py::test_credit_note_does_not_make_a_later_invoice_a_duplicate
+FAILED tests/test_identity.py::test_duplicate_matches_on_gstin_even_if_the_name_differs
+FAILED tests/test_identity.py::test_indian_dates_are_day_first[03/04/2026-expected0]
+FAILED tests/test_identity.py::test_indian_dates_are_day_first[03-04-2026-expected1]
+FAILED tests/test_identity.py::test_indian_dates_are_day_first[03.04.2026-expected2]
+FAILED tests/test_identity.py::test_us_dates_are_month_first
+FAILED tests/test_parsing.py::test_parse_date_with_slashes_is_day_first
+ERROR tests/test_identity.py::test_account_changed_with_same_ifsc_is_flagged
+ERROR tests/test_identity.py::test_ifsc_changed_with_same_account_is_flagged
+ERROR tests/test_identity.py::test_same_details_written_differently_are_not_flagged
+ERROR tests/test_identity.py::test_only_an_account_shown_is_compared
+ERROR tests/test_identity.py::test_no_bank_details_shown_is_not_flagged
+21 failed, 21 passed, 5 errors in 2.80s

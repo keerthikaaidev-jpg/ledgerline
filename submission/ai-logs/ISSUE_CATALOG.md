@@ -1,0 +1,83 @@
+# Issue catalog, by batch
+
+29 issues in 7 batches. The issue numbers match [`../ISSUES.md`](../ISSUES.md), and the plan is in [`../SOLUTION_PLAN.md`](../SOLUTION_PLAN.md).
+**Key:** ✅ fixed · ◐ partly fixed · ⏳ planned
+
+| Batch | Theme | Status | Report |
+|---|---|---|---|
+| B1 | Code decides routing | ✅ | [B1_REPORT](B1_REPORT.md) |
+| B2 | Approvals and payments | ✅ | [B2_REPORT](B2_REPORT.md) |
+| B3 | Identity and duplicates | ✅ | [B3_REPORT](B3_REPORT.md) |
+| B4 | Remaining policy rules | ⏳ next | |
+| B5 | Parsing and money | ⏳ | |
+| B6 | Data protection and cost | ⏳ | |
+| B7 | Hardening and eval | ⏳ | |
+
+---
+
+## B1 · Code decides routing ✅
+
+| # | Sev | Issue | Fix |
+|---|---|---|---|
+| 1 | 🔴 | The LLM decides routing, so injection works | code ∪ model reasons; the model can only add |
+| 23 | 🟠 | The verify pass overturns decisions | union of both passes' reasons |
+| 26 | 🟢 | Model output unchecked (fences crash it) | strip fences, type-check every field |
+| 8 | 🔴 | The batch silently skips failed documents | `processing_error` line, never skipped |
+| 9 | 🔴 | Tax type compares `'27' == 27` | compare as strings |
+| 14 | 🟠 | Totals ignore round-off and ₹1 tolerance | include round-off, ≤ ₹1.00 |
+| 25 | 🟢 | The email send date is used as the invoice date | ◐ grounding ignores email headers (parsing is B5) |
+
+## B2 · Approvals and payments ✅
+
+| # | Sev | Issue | Fix |
+|---|---|---|---|
+| 2 | 🔴 | Each extra click creates another payment | one transaction + unique payment index |
+| 21 | 🟠 | Same approver twice; duplicates approvable; no note | distinct approvers; 409/422 guards |
+| 22 | 🟠 | Reject has no audit and overwrites `approved` | `audit_log`; 409 after approval |
+| 19 | 🟠 | No authentication | server-side token → user and role |
+| 20 | 🟠 | Tenant leak | org comes from the token; every query scoped |
+| 24 | 🟢 | Approve is slow; button not disabled | 5 s poll with cleanup; buttons lock |
+
+## B3 · Identity and duplicates ✅
+
+| # | Sev | Issue | Fix |
+|---|---|---|---|
+| 3 | 🔴 | Bank change missed (IFSC only; vendor matched by name) | vendor by GSTIN; account digits-only + IFSC |
+| 4 | 🔴 | Duplicate key wrong (raw name and number, no FY) | GSTIN + normalized number + FY, org-scoped |
+| 10 | 🔴 | GSTIN checksum never checked | full match + Appendix A checksum |
+| 6 | 🔴 | Indian dates parsed month first (moved from B5) | day-first; month-first for US vendors |
+
+## B4 · Remaining policy rules ⏳
+
+| # | Sev | Issue | Planned fix |
+|---|---|---|---|
+| 11 | 🔴 | `credit_note`, `foreign_currency`, `vendor_new` not in code | add the three checks |
+| 12 | 🔴 | Required approvals wrong (`>` 5 lakh; foreign and credit note ignored) | ≥ 5 lakh or foreign → 2; credit note → 0 |
+
+## B5 · Parsing and money ⏳
+
+| # | Sev | Issue | Planned fix |
+|---|---|---|---|
+| 7 | 🔴 | `Rs.`, `/-`, `lakh` crash the amount parser | strict `Decimal` parser |
+| 15 | 🟠 | Money is float everywhere | integer paise / `Decimal` |
+| 25 | 🟢 | Email send date vs invoice date | finish: cross-check the parsed date (◐ started in B1) |
+
+## B6 · Data protection and cost ⏳
+
+| # | Sev | Issue | Planned fix |
+|---|---|---|---|
+| 5 | 🔴 | Bank accounts sent to the LLM | drop the vendor master from the prompt; mask accounts |
+| 16 | 🟠 | Cost dashboard about 1000× too low | correct the price table; unknown model raises |
+| 17 | 🟠 | Over the ₹1.50/doc and 10 s budget | slim prompt; one call; cheaper model |
+| 28 | 🟢 | FX rate hard-coded | configurable |
+
+## B7 · Hardening and eval ⏳
+
+| # | Sev | Issue | Planned fix |
+|---|---|---|---|
+| 13 | 🔴 | Stored XSS via `notes` | render as text |
+| 27 | 🟢 | Upload: non-UTF-8 gives 500; no size limit; CORS `*` | limits; decode fallback; UI origin only |
+| 18 | 🟠 | The 94% eval is misleading | score routing; no leaked examples; failures count |
+| 29 | 🟢 | Tests miss approvals, payments and routing | ◐ mostly covered by B1/B2; fill the rest |
+
+**Severity:** 🔴 critical/high · 🟠 medium · 🟢 low

@@ -9,9 +9,9 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 |---|---|---|
 | B1 ✅ | Code decides routing, and documents are treated as hostile | 1, 23, 26, 9, 14 |
 | B2 ✅ | Approvals and payments | 2, 21, 22, 19, 20, 24 |
-| B3 | Identity and duplicates | 3, 4, 10 |
+| B3 ✅ | Identity and duplicates | 3, 4, 10, 6 |
 | B4 | Remaining policy rules | 11, 12 |
-| B5 | Parsing, money, never losing a document | 6, 7, 15, 25, 8 |
+| B5 | Parsing, money, never losing a document | 7, 15, 25 |
 | B6 | Data protection and cost | 5, 16, 17, 28 |
 | B7 | Hardening, eval and tests | 13, 27, 18, 29 |
 
@@ -41,7 +41,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B2: Approvals and payments ✅ done (see `B2_REPORT.md`)
+## B2: Approvals and payments ✅ done (see `ai-logs/B2_REPORT.md`)
 
 **Issues:** 2 (a payment per click) · 21 (same approver twice, duplicates approvable, no note) · 22 (reject has no audit) · 19 (no auth) · 20 (tenant leak) · 24 (slow Approve, button not disabled)
 
@@ -62,7 +62,7 @@ Each batch is one commit with its tests. Every test fails before the fix and pas
 
 ---
 
-## B3: Identity and duplicates
+## B3: Identity and duplicates ✅ done (see `ai-logs/B3_REPORT.md`; issue 6 moved in from B5)
 
 **Issues:** 3 (bank-change check) · 4 (duplicate key) · 10 (GSTIN checksum)
 
